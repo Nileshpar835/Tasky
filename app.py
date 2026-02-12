@@ -54,6 +54,13 @@ def load_user(user_id):
 
 # ==================== Routes ====================
 
+# Health Check API
+@app.route('/api/health')
+def health_check():
+    """Health check endpoint"""
+    return jsonify({'status': 'healthy'}), 200
+
+
 # Home / Landing Page
 @app.route('/')
 def index():
