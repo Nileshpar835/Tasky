@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Server Error - Task Manager{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row justify-content-center align-items-center min-vh-100">
+        <div class="col-md-6 text-center">
+            <i class="bi bi-x-octagon display-1 text-danger"></i>
+            <h1 class="display-1 fw-bold mt-4">500</h1>
+            <h3 class="mb-3">Internal Server Error</h3>
+            <p class="text-muted mb-4">
+                Oops! Something went wrong on our end. Please try again later.
+            </p>
+            <a href="{{ url_for('index') }}" class="btn btn-primary">
+                <i class="bi bi-house"></i> Go Home
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
