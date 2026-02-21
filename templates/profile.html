@@ -1,116 +1,164 @@
 {% extends "base.html" %}
 
-{% block title %}Profile - Task Manager{% endblock %}
+{% block title %}Profile - Tasky{% endblock %}
 
 {% block content %}
-<div class="container py-5">
-    <div class="row">
-        <!-- Profile Sidebar -->
-        <div class="col-md-4 mb-4">
-            <div class="profile-sidebar">
-                <div class="text-center mb-4">
-                    <div class="profile-avatar">
-                        <i class="bi bi-person-circle display-1"></i>
-                    </div>
-                    <h4 class="mt-3 fw-bold">{{ user.name }}</h4>
-                    <p class="text-muted">{{ user.email }}</p>
-                    <span class="badge bg-success">Active</span>
-                </div>
-                
-                <div class="profile-stats">
-                    <div class="stat-item">
-                        <i class="bi bi-calendar-check"></i>
-                        <div class="ms-3">
-                            <h6 class="mb-0">Member Since</h6>
-                            <small class="text-muted">{{ user.created_at.strftime('%B %Y') }}</small>
-                        </div>
-                    </div>
+<div class="max-w-6xl mx-auto space-y-6">
+    <!-- Profile Header -->
+    <div class="bg-gradient-to-r from-blue-600 to-blue-700 rounded-2xl shadow-xl p-8 text-white">
+        <div class="flex items-center space-x-6">
+            <div class="w-24 h-24 bg-white bg-opacity-20 rounded-full flex items-center justify-center backdrop-blur-sm">
+                <span class="text-4xl font-bold">{{ user.name[0].upper() }}</span>
+            </div>
+            <div>
+                <h1 class="text-3xl font-bold mb-2">{{ user.name }}</h1>
+                <p class="text-blue-100 flex items-center space-x-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+                    </svg>
+                    <span>{{ user.email }}</span>
+                </p>
+                <div class="mt-3 flex items-center space-x-4 text-sm">
+                    <span class="px-3 py-1 bg-white bg-opacity-20 rounded-lg backdrop-blur-sm">Active Member</span>
+                    {% if user.created_at %}
+                    <span class="flex items-center space-x-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                        </svg>
+                        <span>Joined {{ user.created_at.strftime('%B %Y') }}</span>
+                    </span>
+                    {% endif %}
                 </div>
             </div>
         </div>
-        
-        <!-- Profile Content -->
-        <div class="col-md-8">
-            <!-- Update Profile Form -->
-            <div class="form-card mb-4">
-                <h5 class="fw-bold mb-4">
-                    <i class="bi bi-person-gear"></i> Profile Information
-                </h5>
-                
-                <form method="POST" action="{{ url_for('profile') }}">
-                    <div class="mb-3">
-                        <label for="name" class="form-label">Full Name</label>
-                        <input type="text" class="form-control" id="name" name="name" 
-                               value="{{ user.name }}" required>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="email" class="form-label">Email Address</label>
-                        <input type="email" class="form-control" id="email" 
-                               value="{{ user.email }}" disabled>
-                        <small class="text-muted">Email cannot be changed</small>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="bio" class="form-label">Bio</label>
-                        <textarea class="form-control" id="bio" name="bio" rows="3" 
-                                  placeholder="Tell us about yourself...">{{ user.bio }}</textarea>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="theme" class="form-label">Theme Preference</label>
-                        <select class="form-select" id="theme" name="theme">
-                            <option value="light" {% if user.preferences.theme == 'light' %}selected{% endif %}>Light</option>
-                            <option value="dark" {% if user.preferences.theme == 'dark' %}selected{% endif %}>Dark</option>
-                        </select>
-                    </div>
-                    
-                    <div class="mb-4">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="notifications" 
-                                   name="notifications" {% if user.preferences.notifications %}checked{% endif %}>
-                            <label class="form-check-label" for="notifications">
-                                Enable notifications
-                            </label>
-                        </div>
-                    </div>
-                    
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-check-circle"></i> Update Profile
-                    </button>
-                </form>
-            </div>
+    </div>
+    
+    <!-- Profile Settings -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Profile Info Card -->
+        <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <h2 class="text-xl font-bold text-slate-800 mb-6 flex items-center space-x-2">
+                <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                </svg>
+                <span>Profile Information</span>
+            </h2>
             
-            <!-- Change Password Form -->
-            <div class="form-card">
-                <h5 class="fw-bold mb-4">
-                    <i class="bi bi-shield-lock"></i> Change Password
-                </h5>
+            <form method="POST" action="{{ url_for('profile') }}" class="space-y-5">
+                <!-- Name -->
+                <div>
+                    <label for="name" class="block text-sm font-semibold text-slate-700 mb-2">Full Name</label>
+                    <input type="text" id="name" name="name" value="{{ user.name }}" required
+                           class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition">
+                </div>
                 
-                <form method="POST" action="{{ url_for('change_password') }}">
-                    <div class="mb-3">
-                        <label for="current_password" class="form-label">Current Password</label>
-                        <input type="password" class="form-control" id="current_password" 
-                               name="current_password" required>
+                <!-- Email (Disabled) -->
+                <div>
+                    <label for="email" class="block text-sm font-semibold text-slate-700 mb-2">Email Address</label>
+                    <input type="email" id="email" value="{{ user.email }}" disabled
+                           class="w-full px-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-500">
+                    <p class="text-xs text-slate-500 mt-1">Email cannot be changed</p>
+                </div>
+                
+                <!-- Bio -->
+                <div>
+                    <label for="bio" class="block text-sm font-semibold text-slate-700 mb-2">Bio</label>
+                    <textarea id="bio" name="bio" rows="4"
+                              class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition resize-none"
+                              placeholder="Tell us about yourself...">{{ user.bio if user.bio else '' }}</textarea>
+                </div>
+                
+                <!-- Theme -->
+                <div>
+                    <label for="theme" class="block text-sm font-semibold text-slate-700 mb-2">Theme Preference</label>
+                    <select id="theme" name="theme"
+                            class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition">
+                        <option value="light" {% if user.get('preferences', {}).get('theme', 'light') == 'light' %}selected{% endif %}>Light</option>
+                        <option value="dark" {% if user.get('preferences', {}).get('theme', 'light') == 'dark' %}selected{% endif %}>Dark</option>
+                    </select>
+                </div>
+                
+                <!-- Notifications Toggle -->
+                <div class="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
+                    <div>
+                        <p class="font-semibold text-slate-800">Email Notifications</p>
+                        <p class="text-sm text-slate-500">Receive email updates about your tasks</p>
                     </div>
-                    
-                    <div class="mb-3">
-                        <label for="new_password" class="form-label">New Password</label>
-                        <input type="password" class="form-control" id="new_password" 
-                               name="new_password" required>
-                        <small class="text-muted">At least 6 characters</small>
-                    </div>
-                    
-                    <div class="mb-4">
-                        <label for="confirm_password" class="form-label">Confirm New Password</label>
-                        <input type="password" class="form-control" id="confirm_password" 
-                               name="confirm_password" required>
-                    </div>
-                    
-                    <button type="submit" class="btn btn-dark">
-                        <i class="bi bi-key"></i> Change Password
-                    </button>
-                </form>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="notifications" name="notifications" value="on" class="sr-only peer" 
+                               {% if user.get('preferences', {}).get('notifications', True) %}checked{% endif %}>
+                        <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                    </label>
+                </div>
+                
+                <!-- Submit Button -->
+                <button type="submit" 
+                        class="w-full flex items-center justify-center space-x-2 px-6 py-3 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 transition shadow-lg shadow-blue-500/30">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                    </svg>
+                    <span>Update Profile</span>
+                </button>
+            </form>
+        </div>
+        
+        <!-- Change Password Card -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 h-fit">
+            <h2 class="text-xl font-bold text-slate-800 mb-6 flex items-center space-x-2">
+                <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                </svg>
+                <span>Security</span>
+            </h2>
+            
+            <form method="POST" action="{{ url_for('change_password') }}" class="space-y-4">
+                <!-- Current Password -->
+                <div>
+                    <label for="current_password" class="block text-sm font-semibold text-slate-700 mb-2">Current Password</label>
+                    <input type="password" id="current_password" name="current_password" required
+                           class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                           placeholder="••••••••">
+                </div>
+                
+                <!-- New Password -->
+                <div>
+                    <label for="new_password" class="block text-sm font-semibold text-slate-700 mb-2">New Password</label>
+                    <input type="password" id="new_password" name="new_password" required
+                           class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                           placeholder="••••••••">
+                </div>
+                
+                <!-- Confirm New Password -->
+                <div>
+                    <label for="confirm_password" class="block text-sm font-semibold text-slate-700 mb-2">Confirm Password</label>
+                    <input type="password" id="confirm_password" name="confirm_password" required
+                           class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                           placeholder="••••••••">
+                </div>
+                
+                <!-- Submit Button -->
+                <button type="submit" 
+                        class="w-full flex items-center justify-center space-x-2 px-6 py-3 bg-slate-800 text-white font-semibold rounded-xl hover:bg-slate-900 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+                    </svg>
+                    <span>Change Password</span>
+                </button>
+            </form>
+            
+            <!-- Security Tips -->
+            <div class="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-xl">
+                <p class="text-sm font-semibold text-blue-800 mb-2 flex items-center space-x-2">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
+                    </svg>
+                    <span>Security Tips</span>
+                </p>
+                <ul class="text-xs text-blue-700 space-y-1">
+                    <li>• Use at least 8 characters</li>
+                    <li>• Include numbers and symbols</li>
+                    <li>• Don't reuse passwords</li>
+                </ul>
             </div>
         </div>
     </div>

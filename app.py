@@ -5,7 +5,7 @@ A production-ready task management web application with authentication
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_bcrypt import Bcrypt
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 import secrets
 import jwt
@@ -432,11 +432,21 @@ def profile():
     """User profile page"""
     user_data = UserModel.find_by_id(current_user.id)
     
+    # Ensure user has all required fields with defaults
+    if 'bio' not in user_data:
+        user_data['bio'] = ''
+    if 'preferences' not in user_data:
+        user_data['preferences'] = {'theme': 'light', 'notifications': True}
+    if 'theme' not in user_data.get('preferences', {}):
+        user_data['preferences']['theme'] = 'light'
+    if 'notifications' not in user_data.get('preferences', {}):
+        user_data['preferences']['notifications'] = True
+    
     if request.method == 'POST':
         name = request.form.get('name', '').strip()
         bio = request.form.get('bio', '').strip()
         theme = request.form.get('theme', 'light')
-        notifications = request.form.get('notifications', 'off') == 'on'
+        notifications = 'notifications' in request.form
         
         if not name:
             flash('Name is required.', 'danger')
@@ -610,7 +620,7 @@ def internal_error(error):
 @app.context_processor
 def inject_now():
     """Inject current datetime into templates"""
-    return {'now': datetime.utcnow()}
+    return {'now': datetime.now(timezone.utc)}
 
 
 # Register API blueprint
