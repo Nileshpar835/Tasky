@@ -326,7 +326,11 @@ class TaskModel:
 
         pipeline.append({
             '$facet': {
-                'tasks': [{'$skip': skip}, {'$limit': per_page}],
+                'tasks': [
+                    {'$skip': skip},
+                    {'$limit': per_page},
+                    {'$project': {'user_id': 0, 'updated_at': 0}},
+                ],
                 'total_count': [{'$count': 'count'}]
             }
         })
@@ -346,11 +350,25 @@ class TaskModel:
 
     @staticmethod
     def export_by_user(user_id):
-        """Fetch all tasks for CSV export."""
+        """Stream user tasks with minimal projection for memory-efficient CSV export."""
         oid = _parse_object_id(user_id)
         if oid is None:
-            return []
-        return list(get_db().tasks.find({'user_id': oid}).sort('created_at', -1))
+            return iter(())
+        projection = {
+            '_id': 0,
+            'title': 1,
+            'description': 1,
+            'priority': 1,
+            'completed': 1,
+            'deadline': 1,
+            'tags': 1,
+            'created_at': 1,
+        }
+        return (
+            get_db().tasks.find({'user_id': oid}, projection)
+            .sort('created_at', -1)
+            .batch_size(200)
+        )
 
     @staticmethod
     def bulk_action(user_id, task_ids, action):

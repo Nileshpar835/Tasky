@@ -317,10 +317,12 @@ def load_user(user_id):
 
 @app.after_request
 def add_security_headers(response):
-    """Attach lightweight security headers to every response."""
+    """Attach lightweight security and static cache headers to every response."""
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    if request.path.startswith('/static/icons/'):
+        response.headers['Cache-Control'] = 'public, max-age=604800, immutable'
     return response
 
 
@@ -524,28 +526,33 @@ def dashboard():
 @app.route('/tasks/export')
 @login_required
 def export_tasks_csv():
-    """Export all of the current user's tasks as a CSV download."""
-    tasks = TaskModel.export_by_user(current_user.id)
+    """Stream all of the current user's tasks as a CSV download (low memory)."""
+    def generate():
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(['Title', 'Description', 'Priority', 'Status', 'Deadline', 'Tags', 'Created At'])
+        yield buffer.getvalue()
+        buffer.seek(0)
+        buffer.truncate(0)
 
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(['Title', 'Description', 'Priority', 'Status', 'Deadline', 'Tags', 'Created At'])
-
-    for task in tasks:
-        deadline = task.get('deadline')
-        created_at = task.get('created_at')
-        writer.writerow([
-            _csv_safe(task.get('title', '')),
-            _csv_safe(task.get('description', '')),
-            _csv_safe(task.get('priority', 'Medium')),
-            'Completed' if task.get('completed') else 'Pending',
-            deadline.strftime('%Y-%m-%d') if deadline else '',
-            _csv_safe(', '.join(task.get('tags') or [])),
-            created_at.strftime('%Y-%m-%d %H:%M') if created_at else '',
-        ])
+        for task in TaskModel.export_by_user(current_user.id):
+            deadline = task.get('deadline')
+            created_at = task.get('created_at')
+            writer.writerow([
+                _csv_safe(task.get('title', '')),
+                _csv_safe(task.get('description', '')),
+                _csv_safe(task.get('priority', 'Medium')),
+                'Completed' if task.get('completed') else 'Pending',
+                deadline.strftime('%Y-%m-%d') if deadline else '',
+                _csv_safe(', '.join(task.get('tags') or [])),
+                created_at.strftime('%Y-%m-%d %H:%M') if created_at else '',
+            ])
+            yield buffer.getvalue()
+            buffer.seek(0)
+            buffer.truncate(0)
 
     return Response(
-        output.getvalue(),
+        generate(),
         mimetype='text/csv; charset=utf-8',
         headers={'Content-Disposition': 'attachment; filename="tasky-tasks.csv"'},
     )
