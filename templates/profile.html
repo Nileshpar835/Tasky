@@ -45,6 +45,7 @@
             </h2>
             
             <form method="POST" action="{{ url_for('profile') }}" class="space-y-5">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <!-- Name -->
                 <div>
                     <label for="name" class="block text-sm font-semibold text-slate-700 mb-2">Full Name</label>
@@ -112,6 +113,7 @@
             </h2>
             
             <form method="POST" action="{{ url_for('change_password') }}" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <!-- Current Password -->
                 <div>
                     <label for="current_password" class="block text-sm font-semibold text-slate-700 mb-2">Current Password</label>
