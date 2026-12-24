@@ -570,19 +570,30 @@ def create_task():
             return render_template('create_task.html')
 
         try:
-            task_id = TaskModel.create_task(
+            task = TaskModel.create_task(
                 current_user.id,
                 payload['title'],
                 payload['description'],
                 payload['priority'],
                 payload['deadline'],
                 tags=payload['tags'],
+                return_doc=True,
             )
             if is_json:
                 return jsonify({
                     'success': True,
                     'message': 'Task created successfully!',
-                    'task_id': str(task_id)
+                    'task_id': str(task['_id']),
+                    'task': {
+                        'id': str(task['_id']),
+                        'title': task['title'],
+                        'description': task.get('description', ''),
+                        'priority': task['priority'],
+                        'deadline': task['deadline'].strftime('%Y-%m-%d') if task.get('deadline') else '',
+                        'deadline_label': task['deadline'].strftime('%b %d, %Y') if task.get('deadline') else '',
+                        'tags': task.get('tags') or [],
+                        'completed': False,
+                    }
                 })
             flash('Task created successfully!', 'success')
             return redirect(url_for('dashboard'))
@@ -628,9 +639,22 @@ def edit_task(task_id):
             return render_template('edit_task.html', task=task)
 
         try:
-            TaskModel.update_task(task_id, payload)
+            updated = TaskModel.update_task(task_id, payload, return_doc=True)
             if is_json:
-                return jsonify({'success': True, 'message': 'Task updated successfully!'})
+                return jsonify({
+                    'success': True,
+                    'message': 'Task updated successfully!',
+                    'task': {
+                        'id': str(updated['_id']),
+                        'title': updated['title'],
+                        'description': updated.get('description', ''),
+                        'priority': updated['priority'],
+                        'deadline': updated['deadline'].strftime('%Y-%m-%d') if updated.get('deadline') else '',
+                        'deadline_label': updated['deadline'].strftime('%b %d, %Y') if updated.get('deadline') else '',
+                        'tags': updated.get('tags') or [],
+                        'completed': bool(updated.get('completed', False)),
+                    }
+                })
             flash('Task updated successfully!', 'success')
             return redirect(url_for('dashboard'))
 
@@ -647,23 +671,36 @@ def edit_task(task_id):
 @app.route('/task/delete/<task_id>', methods=['POST'])
 @login_required
 def delete_task(task_id):
-    """Delete task"""
+    """Delete task (supports both AJAX JSON and traditional form POST)"""
+    wants_json = request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     task = TaskModel.find_by_id(task_id)
 
     if not task:
+        if wants_json:
+            return jsonify({'success': False, 'message': 'Task not found.'}), 404
         flash('Task not found.', 'danger')
         return redirect(url_for('dashboard'))
 
     # Check ownership
     if str(task['user_id']) != current_user.id:
+        if wants_json:
+            return jsonify({'success': False, 'message': 'Unauthorized.'}), 403
         flash('You do not have permission to delete this task.', 'danger')
         return redirect(url_for('dashboard'))
 
     try:
         TaskModel.delete_task(task_id)
+        if wants_json:
+            return jsonify({
+                'success': True,
+                'message': 'Task deleted successfully!',
+                'was_completed': bool(task.get('completed', False)),
+            })
         flash('Task deleted successfully!', 'success')
     except Exception:
         app.logger.exception('Failed to delete task %s', task_id)
+        if wants_json:
+            return jsonify({'success': False, 'message': 'Failed to delete task.'}), 500
         flash('Failed to delete task. Please try again.', 'danger')
 
     return redirect(url_for('dashboard'))

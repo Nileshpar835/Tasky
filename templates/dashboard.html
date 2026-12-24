@@ -140,7 +140,7 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Total Tasks</p>
-                    <p class="text-2xl sm:text-3xl font-bold text-slate-800 dark:text-slate-100">{{ stats.total }}</p>
+                    <p class="text-2xl sm:text-3xl font-bold text-slate-800 dark:text-slate-100" id="stat-total">{{ stats.total }}</p>
                 </div>
                 <div class="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 dark:bg-blue-900/40 rounded-xl flex items-center justify-center">
                     <svg class="w-5 h-5 sm:w-6 sm:h-6 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -276,7 +276,7 @@
     <!-- Tasks List -->
     {% if tasks %}
         {% set today = now.date() %}
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div id="tasksGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {% for task in tasks %}
                 <div data-task-id="{{ task._id }}" data-overdue="{% if task.deadline and task.deadline.date() < today %}true{% else %}false{% endif %}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 hover:shadow-md transition {% if task.completed %}opacity-75{% endif %}">
                     <div class="flex items-start justify-between mb-3">
@@ -310,7 +310,7 @@
                                     <span>Edit</span>
                                 </button>
                                 <form method="POST" action="{{ url_for('delete_task', task_id=task._id) }}"
-                                      onsubmit="return confirm('Delete this task?');">
+                                      onsubmit="return deleteTaskAjax(event, '{{ task._id }}');">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="flex items-center space-x-2 w-full px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -395,7 +395,7 @@
         {% endif %}
     {% else %}
         <!-- Empty State -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-12 text-center">
+        <div id="emptyState" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-12 text-center">
             <div class="w-20 h-20 bg-slate-100 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-4">
                 <svg class="w-10 h-10 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/>

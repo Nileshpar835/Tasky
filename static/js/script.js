@@ -151,6 +151,109 @@ document.getElementById('editTaskModal')?.addEventListener('click', function(e) 
 // TASK MANAGEMENT
 // ============================================
 
+function adjustStat(id, delta) {
+    const el = document.getElementById(id);
+    if (!el || !delta) return;
+    const current = parseInt(el.textContent, 10) || 0;
+    el.textContent = String(Math.max(0, current + delta));
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = String(text ?? '');
+    return div.innerHTML;
+}
+
+function priorityBadgeClasses(priority) {
+    if (priority === 'High') return 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300';
+    if (priority === 'Medium') return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300';
+    return 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300';
+}
+
+function isDeadlineOverdue(deadlineIso) {
+    if (!deadlineIso) return false;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    return deadlineIso < todayIso;
+}
+
+function buildTaskCard(task) {
+    const card = document.createElement('div');
+    const overdue = !task.completed && isDeadlineOverdue(task.deadline);
+    card.dataset.taskId = task.id;
+    card.dataset.overdue = overdue ? 'true' : 'false';
+    card.className = `bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 hover:shadow-md transition${task.completed ? ' opacity-75' : ''}`;
+
+    const tagsHtml = (task.tags && task.tags.length)
+        ? `<div class="task-tags flex flex-wrap gap-1.5 mb-3">${task.tags.map(t =>
+            `<a href="/dashboard?tag=${encodeURIComponent(t)}" class="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">#${escapeHtml(t)}</a>`
+          ).join('')}</div>`
+        : '';
+
+    const deadlineHtml = task.deadline
+        ? `<div class="task-deadline flex items-center space-x-2 text-sm mb-4 ${overdue ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            <span>${escapeHtml(task.deadline_label || task.deadline)}</span>
+            ${overdue ? '<span class="px-2 py-0.5 bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 rounded-full text-xs font-semibold">Overdue</span>' : ''}
+           </div>`
+        : '';
+
+    const descHtml = task.description
+        ? `<p class="text-sm text-slate-600 dark:text-slate-300 line-clamp-2">${escapeHtml(task.description)}</p>`
+        : '';
+
+    const safeId = escapeHtml(task.id);
+    const csrf = escapeHtml(getCsrfToken());
+
+    card.innerHTML = `
+        <div class="flex items-start justify-between mb-3">
+            <div class="flex items-center gap-2.5">
+                <input type="checkbox" class="task-select h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                       value="${safeId}" onchange="updateBulkSelection()" aria-label="Select task">
+                <span class="priority-badge px-3 py-1 rounded-lg text-xs font-semibold ${priorityBadgeClasses(task.priority)}">${escapeHtml(task.priority)}</span>
+            </div>
+            <div class="relative">
+                <button type="button" onclick="toggleDropdown('${safeId}')" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Task options">
+                    <svg class="w-5 h-5 text-slate-400" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"/></svg>
+                </button>
+                <div id="dropdown-${safeId}" class="hidden absolute right-0 mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 py-2 z-10">
+                    <button type="button"
+                            data-task-id="${safeId}"
+                            data-task-title="${escapeHtml(task.title)}"
+                            data-task-description="${escapeHtml(task.description || '')}"
+                            data-task-priority="${escapeHtml(task.priority)}"
+                            data-task-deadline="${escapeHtml(task.deadline || '')}"
+                            data-task-tags="${escapeHtml((task.tags || []).join(', '))}"
+                            onclick="openEditModalFromButton(this)"
+                            class="w-full flex items-center space-x-2 px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        <span>Edit</span>
+                    </button>
+                    <form method="POST" action="/task/delete/${encodeURIComponent(task.id)}" onsubmit="return deleteTaskAjax(event, '${safeId}');">
+                        <input type="hidden" name="csrf_token" value="${csrf}">
+                        <button type="submit" class="flex items-center space-x-2 w-full px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            <span>Delete</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="mb-3">
+            <h3 class="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-1.5${task.completed ? ' line-through text-slate-500 dark:text-slate-400' : ''}">${escapeHtml(task.title)}</h3>
+            ${descHtml}
+        </div>
+        ${tagsHtml}
+        ${deadlineHtml}
+        <div class="flex items-center space-x-2">
+            ${task.completed
+                ? `<button type="button" onclick="toggleTask('${safeId}')" class="flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-xl hover:bg-slate-200 dark:hover:bg-slate-600"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg><span>Undo</span></button>`
+                : `<button type="button" onclick="toggleTask('${safeId}')" class="flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-green-600 text-white font-medium rounded-xl hover:bg-green-700 shadow-sm"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Complete</span></button>`
+            }
+        </div>
+    `;
+    return card;
+}
+
 function submitCreateTask(event) {
     event.preventDefault();
 
@@ -183,11 +286,30 @@ function submitCreateTask(event) {
     })
     .then(response => response.json())
     .then(result => {
-        if (result.success) {
-            closeCreateTaskModal();
-            window.location.reload();
-        } else {
+        if (!result.success) {
             throw new Error(result.message || 'Failed to create task');
+        }
+        closeCreateTaskModal();
+        if (submitBtn) submitBtn.disabled = false;
+
+        if (result.task) {
+            let grid = document.getElementById('tasksGrid');
+            const emptyState = document.getElementById('emptyState');
+            if (!grid && emptyState) {
+                grid = document.createElement('div');
+                grid.id = 'tasksGrid';
+                grid.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
+                emptyState.replaceWith(grid);
+            }
+            if (grid) {
+                grid.prepend(buildTaskCard(result.task));
+            }
+            adjustStat('stat-total', 1);
+            adjustStat('stat-pending', 1);
+            if (isDeadlineOverdue(result.task.deadline)) adjustStat('stat-overdue', 1);
+            showToast('Task created!', 'success');
+        } else {
+            window.location.reload();
         }
     })
     .catch(error => {
@@ -230,11 +352,25 @@ function submitEditTask(event) {
     })
     .then(response => response.json())
     .then(result => {
-        if (result.success) {
-            closeEditTaskModal();
-            window.location.reload();
-        } else {
+        if (!result.success) {
             throw new Error(result.message || 'Failed to update task');
+        }
+        closeEditTaskModal();
+        if (submitBtn) submitBtn.disabled = false;
+
+        if (result.task) {
+            const oldCard = document.querySelector(`[data-task-id="${taskId}"]`);
+            if (oldCard) {
+                const wasOverdue = oldCard.dataset.overdue === 'true';
+                const nowOverdue = !result.task.completed && isDeadlineOverdue(result.task.deadline);
+                oldCard.replaceWith(buildTaskCard(result.task));
+                if (wasOverdue !== nowOverdue) {
+                    adjustStat('stat-overdue', nowOverdue ? 1 : -1);
+                }
+            }
+            showToast('Task updated!', 'success');
+        } else {
+            window.location.reload();
         }
     })
     .catch(error => {
@@ -242,6 +378,43 @@ function submitEditTask(event) {
         showToast(error.message || 'Failed to update task', 'error');
         if (submitBtn) submitBtn.disabled = false;
     });
+}
+
+function deleteTaskAjax(event, taskId) {
+    event.preventDefault();
+    if (!confirm('Delete this task?')) return false;
+
+    const card = document.querySelector(`[data-task-id="${taskId}"]`);
+    const wasOverdue = card && card.dataset.overdue === 'true';
+
+    fetch(`/task/delete/${encodeURIComponent(taskId)}`, {
+        method: 'POST',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': getCsrfToken(),
+        }
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (!result.success) {
+            throw new Error(result.message || 'Failed to delete task');
+        }
+        if (card) card.remove();
+        adjustStat('stat-total', -1);
+        if (result.was_completed) {
+            adjustStat('stat-completed', -1);
+        } else {
+            adjustStat('stat-pending', -1);
+            if (wasOverdue) adjustStat('stat-overdue', -1);
+        }
+        updateBulkSelection();
+        showToast('Task deleted!', 'success');
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showToast(error.message || 'Failed to delete task', 'error');
+    });
+    return false;
 }
 
 function toggleTask(taskId) {
@@ -352,11 +525,51 @@ function applyBulkAction(action) {
     })
     .then(response => response.json())
     .then(result => {
-        if (result.success) {
-            window.location.reload();
-        } else {
+        if (!result.success) {
             throw new Error(result.message || 'Bulk action failed');
         }
+        taskIds.forEach(id => {
+            const card = document.querySelector(`[data-task-id="${id}"]`);
+            if (!card) return;
+            const wasCompleted = card.classList.contains('opacity-75');
+            const wasOverdue = card.dataset.overdue === 'true';
+
+            if (action === 'delete') {
+                card.remove();
+                adjustStat('stat-total', -1);
+                if (wasCompleted) adjustStat('stat-completed', -1);
+                else {
+                    adjustStat('stat-pending', -1);
+                    if (wasOverdue) adjustStat('stat-overdue', -1);
+                }
+            } else if (action === 'complete' && !wasCompleted) {
+                card.classList.add('opacity-75');
+                const titleEl = card.querySelector('h3');
+                if (titleEl) titleEl.classList.add('line-through', 'text-slate-500', 'dark:text-slate-400');
+                const btn = card.querySelector('.flex-1 button') || card.querySelector('button[onclick*="toggleTask"]');
+                if (btn) {
+                    btn.className = 'flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-xl hover:bg-slate-200 dark:hover:bg-slate-600';
+                    btn.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg><span>Undo</span>';
+                }
+                adjustStat('stat-completed', 1);
+                adjustStat('stat-pending', -1);
+                if (wasOverdue) adjustStat('stat-overdue', -1);
+            } else if (action === 'pending' && wasCompleted) {
+                card.classList.remove('opacity-75');
+                const titleEl = card.querySelector('h3');
+                if (titleEl) titleEl.classList.remove('line-through', 'text-slate-500', 'dark:text-slate-400');
+                const btn = card.querySelector('.flex-1 button') || card.querySelector('button[onclick*="toggleTask"]');
+                if (btn) {
+                    btn.className = 'flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-green-600 text-white font-medium rounded-xl hover:bg-green-700 shadow-sm';
+                    btn.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Complete</span>';
+                }
+                adjustStat('stat-completed', -1);
+                adjustStat('stat-pending', 1);
+                if (wasOverdue) adjustStat('stat-overdue', 1);
+            }
+        });
+        clearBulkSelection();
+        showToast(result.message || 'Done!', 'success');
     })
     .catch(error => {
         console.error('Error:', error);
