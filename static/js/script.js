@@ -227,9 +227,13 @@ function toggleTask(taskId) {
     const button = taskCard.querySelector('.flex-1 button') || taskCard.querySelector('button[onclick*="toggleTask"]');
     if (!button) return;
 
+    const titleEl = taskCard.querySelector('h3');
     const originalHTML = button.innerHTML;
-    button.innerHTML = '<svg class="animate-spin w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>';
+    const originalClass = button.className;
+    const wasCompleted = taskCard.classList.contains('opacity-75');
+
     button.disabled = true;
+    button.innerHTML = '<svg class="animate-spin w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>';
 
     fetch(`/task/toggle/${encodeURIComponent(taskId)}`, {
         method: 'POST',
@@ -240,15 +244,44 @@ function toggleTask(taskId) {
     })
     .then(response => response.json())
     .then(data => {
-        if (data.success) {
-            window.location.reload();
-        } else {
+        if (!data.success) {
             throw new Error(data.message || 'Failed to update task');
+        }
+
+        const completed = Boolean(data.completed);
+        taskCard.classList.toggle('opacity-75', completed);
+        if (titleEl) {
+            titleEl.classList.toggle('line-through', completed);
+            titleEl.classList.toggle('text-slate-500', completed);
+            titleEl.classList.toggle('dark:text-slate-400', completed);
+        }
+
+        if (completed) {
+            button.className = 'flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-xl hover:bg-slate-200 dark:hover:bg-slate-600';
+            button.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg><span>Undo</span>';
+        } else {
+            button.className = 'flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-green-600 text-white font-medium rounded-xl hover:bg-green-700 shadow-sm';
+            button.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Complete</span>';
+        }
+        button.disabled = false;
+
+        // Update stat counters in-place if present (zero page reload!)
+        if (completed !== wasCompleted) {
+            const delta = completed ? 1 : -1;
+            const compEl = document.getElementById('stat-completed');
+            const pendEl = document.getElementById('stat-pending');
+            const overEl = document.getElementById('stat-overdue');
+            if (compEl) compEl.textContent = String(Math.max(0, (parseInt(compEl.textContent, 10) || 0) + delta));
+            if (pendEl) pendEl.textContent = String(Math.max(0, (parseInt(pendEl.textContent, 10) || 0) - delta));
+            if (overEl && taskCard.dataset.overdue === 'true') {
+                overEl.textContent = String(Math.max(0, (parseInt(overEl.textContent, 10) || 0) - delta));
+            }
         }
     })
     .catch(error => {
         console.error('Error:', error);
         showToast('Failed to update task', 'error');
+        button.className = originalClass;
         button.innerHTML = originalHTML;
         button.disabled = false;
     });

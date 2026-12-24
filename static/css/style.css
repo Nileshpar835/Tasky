@@ -175,12 +175,30 @@ button:focus {
 }
 
 /* ===================================
-   RESPONSIVE UTILITIES
+   RESPONSIVE UTILITIES & ALL-DEVICE POLISH
    =================================== */
+
+html, body {
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
 
 @media (max-width: 640px) {
     .mobile-hidden {
         display: none;
+    }
+
+    button, a[role="button"], input[type="submit"], select {
+        min-height: 40px;
     }
 }
 

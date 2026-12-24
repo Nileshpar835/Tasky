@@ -153,7 +153,7 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Completed</p>
-                    <p class="text-2xl sm:text-3xl font-bold text-green-600 dark:text-green-400">{{ stats.completed }}</p>
+                    <p class="text-2xl sm:text-3xl font-bold text-green-600 dark:text-green-400" id="stat-completed">{{ stats.completed }}</p>
                 </div>
                 <div class="w-10 h-10 sm:w-12 sm:h-12 bg-green-100 dark:bg-green-900/40 rounded-xl flex items-center justify-center">
                     <svg class="w-5 h-5 sm:w-6 sm:h-6 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -166,7 +166,7 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Pending</p>
-                    <p class="text-2xl sm:text-3xl font-bold text-yellow-600 dark:text-yellow-400">{{ stats.pending }}</p>
+                    <p class="text-2xl sm:text-3xl font-bold text-yellow-600 dark:text-yellow-400" id="stat-pending">{{ stats.pending }}</p>
                 </div>
                 <div class="w-10 h-10 sm:w-12 sm:h-12 bg-yellow-100 dark:bg-yellow-900/40 rounded-xl flex items-center justify-center">
                     <svg class="w-5 h-5 sm:w-6 sm:h-6 text-yellow-600 dark:text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -179,7 +179,7 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Overdue</p>
-                    <p class="text-2xl sm:text-3xl font-bold text-red-600 dark:text-red-400">{{ stats.overdue }}</p>
+                    <p class="text-2xl sm:text-3xl font-bold text-red-600 dark:text-red-400" id="stat-overdue">{{ stats.overdue }}</p>
                 </div>
                 <div class="w-10 h-10 sm:w-12 sm:h-12 bg-red-100 dark:bg-red-900/40 rounded-xl flex items-center justify-center">
                     <svg class="w-5 h-5 sm:w-6 sm:h-6 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -221,27 +221,27 @@
                     </div>
                 </form>
             </div>
-            <div class="flex items-center gap-2 flex-wrap">
-                <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-700 rounded-xl p-1">
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-700 rounded-xl p-1 flex-shrink-0">
                     <a href="{{ url_for('dashboard', status='all', priority=priority_filter, view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
-                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if status_filter == 'all' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">All</a>
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap {% if status_filter == 'all' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">All</a>
                     <a href="{{ url_for('dashboard', status='pending', priority=priority_filter, view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
-                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if status_filter == 'pending' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Pending</a>
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap {% if status_filter == 'pending' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Pending</a>
                     <a href="{{ url_for('dashboard', status='completed', priority=priority_filter, view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
-                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if status_filter == 'completed' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Done</a>
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap {% if status_filter == 'completed' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Done</a>
                 </div>
-                <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-700 rounded-xl p-1">
+                <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-700 rounded-xl p-1 flex-shrink-0">
                     <a href="{{ url_for('dashboard', status=status_filter, priority='all', view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
-                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if priority_filter == 'all' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">All</a>
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap {% if priority_filter == 'all' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">All</a>
                     <a href="{{ url_for('dashboard', status=status_filter, priority='high', view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
-                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if priority_filter == 'high' %}bg-white dark:bg-slate-800 text-red-600 dark:text-red-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">High</a>
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap {% if priority_filter == 'high' %}bg-white dark:bg-slate-800 text-red-600 dark:text-red-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">High</a>
                     <a href="{{ url_for('dashboard', status=status_filter, priority='medium', view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
-                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if priority_filter == 'medium' %}bg-white dark:bg-slate-800 text-yellow-600 dark:text-yellow-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Med</a>
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap {% if priority_filter == 'medium' %}bg-white dark:bg-slate-800 text-yellow-600 dark:text-yellow-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Med</a>
                     <a href="{{ url_for('dashboard', status=status_filter, priority='low', view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
-                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if priority_filter == 'low' %}bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Low</a>
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap {% if priority_filter == 'low' %}bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Low</a>
                 </div>
                 <select aria-label="Sort tasks" onchange="window.location.href=this.value"
-                        class="px-3 py-2 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl text-sm font-medium">
+                        class="px-3 py-2 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl text-sm font-medium flex-shrink-0">
                     <option value="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort='newest', search=search_query) }}" {% if sort_by == 'newest' %}selected{% endif %}>Sort: Newest</option>
                     <option value="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort='deadline', search=search_query) }}" {% if sort_by == 'deadline' %}selected{% endif %}>Sort: Deadline</option>
                     <option value="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort='priority', search=search_query) }}" {% if sort_by == 'priority' %}selected{% endif %}>Sort: Priority</option>
@@ -278,7 +278,7 @@
         {% set today = now.date() %}
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {% for task in tasks %}
-                <div data-task-id="{{ task._id }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 hover:shadow-md transition {% if task.completed %}opacity-75{% endif %}">
+                <div data-task-id="{{ task._id }}" data-overdue="{% if task.deadline and task.deadline.date() < today %}true{% else %}false{% endif %}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 hover:shadow-md transition {% if task.completed %}opacity-75{% endif %}">
                     <div class="flex items-start justify-between mb-3">
                         <div class="flex items-center gap-2.5">
                             <input type="checkbox" class="task-select h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"

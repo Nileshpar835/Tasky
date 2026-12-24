@@ -9,7 +9,10 @@ import logging
 import os
 import secrets
 import smtplib
+import threading
+import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from urllib.parse import urljoin, urlparse
@@ -244,11 +247,46 @@ class User(UserMixin):
         self.created_at = user_data.get('created_at')
 
 
+# Lightweight bounded TTL cache for Flask-Login user_loader (avoids 1 Atlas RTT per request)
+_USER_CACHE_TTL = 30.0  # seconds
+_USER_CACHE_MAX = 512
+_user_cache = {}
+_user_cache_lock = threading.Lock()
+_query_pool = ThreadPoolExecutor(max_workers=4)
+
+
+def _get_cached_user(user_id):
+    with _user_cache_lock:
+        entry = _user_cache.get(user_id)
+        if entry and entry[1] > time.monotonic():
+            return entry[0]
+        if entry:
+            _user_cache.pop(user_id, None)
+    return None
+
+
+def _set_cached_user(user_id, user_data):
+    with _user_cache_lock:
+        if len(_user_cache) >= _USER_CACHE_MAX:
+            _user_cache.clear()
+        _user_cache[user_id] = (user_data, time.monotonic() + _USER_CACHE_TTL)
+
+
+def _invalidate_cached_user(user_id):
+    with _user_cache_lock:
+        _user_cache.pop(str(user_id), None)
+
+
 @login_manager.user_loader
 def load_user(user_id):
-    """Load user by ID without fetching the password hash."""
+    """Load user by ID with short in-memory TTL caching and no password hash."""
+    cached = _get_cached_user(user_id)
+    if cached is not None:
+        return User(cached)
+
     user_data = UserModel.find_by_id(user_id, projection={'password': 0})
     if user_data:
+        _set_cached_user(user_id, user_data)
         return User(user_data)
     return None
 
@@ -381,6 +419,7 @@ def login():
 @login_required
 def logout():
     """User logout"""
+    _invalidate_cached_user(current_user.id)
     logout_user()
     flash('You have been logged out successfully.', 'info')
     return redirect(url_for('index'))
@@ -430,16 +469,19 @@ def dashboard():
     if search_query:
         filters['search'] = search_query
 
-    # Get tasks and statistics (2 single-trip MongoDB aggregations total)
-    tasks_data = TaskModel.find_by_user(
+    # Run task list + statistics aggregations in parallel to cut Atlas latency ~in half
+    tasks_future = _query_pool.submit(
+        TaskModel.find_by_user,
         current_user.id,
         filters=filters,
         page=page,
         per_page=app.config['TASKS_PER_PAGE'],
-        sort_by=sort_by
+        sort_by=sort_by,
     )
+    stats_future = _query_pool.submit(TaskModel.get_statistics, current_user.id)
 
-    stats = TaskModel.get_statistics(current_user.id)
+    tasks_data = tasks_future.result()
+    stats = stats_future.result()
 
     return render_template(
         'dashboard.html',
@@ -694,6 +736,7 @@ def profile():
             }
 
             UserModel.update_user(current_user.id, update_data)
+            _invalidate_cached_user(current_user.id)
             flash('Profile updated successfully!', 'success')
             return redirect(url_for('profile'))
 

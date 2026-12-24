@@ -15,12 +15,14 @@
     <title>{% block title %}Tasky{% endblock %}</title>
     
     <!-- Tailwind CSS CDN -->
+    <link rel="dns-prefetch" href="https://cdn.tailwindcss.com">
+    <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
     
-    <!-- Google Fonts - Inter -->
+    <!-- Google Fonts - Inter (trimmed weights for faster mobile load) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     
     <!-- Custom Tailwind Config -->
     <script>
@@ -97,15 +99,20 @@
     <aside id="sidebar" class="fixed left-0 top-0 h-full w-64 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out z-50">
         <div class="flex flex-col h-full">
             <!-- Logo -->
-            <div class="p-6 border-b border-slate-200">
+            <div class="p-6 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
                 <a href="{{ url_for('dashboard') }}" class="flex items-center space-x-3">
                     <div class="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center">
                         <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
                         </svg>
                     </div>
-                    <span class="text-xl font-bold text-slate-800">Tasky</span>
+                    <span class="text-xl font-bold text-slate-800 dark:text-slate-100">Tasky</span>
                 </a>
+                <button type="button" id="sidebar-close-btn" class="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Close sidebar">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
             </div>
             
             <!-- Navigation -->
@@ -300,12 +307,15 @@
                         }
                     });
                     
-                    // Close sidebar when overlay is clicked
-                    sidebarOverlay.addEventListener('click', function() {
+                    // Close sidebar when overlay or close button is clicked
+                    const closeSidebar = function() {
                         sidebar.classList.add('-translate-x-full');
                         sidebarOverlay.classList.add('hidden');
                         document.body.style.overflow = '';
-                    });
+                    };
+                    sidebarOverlay.addEventListener('click', closeSidebar);
+                    const sidebarCloseBtn = document.getElementById('sidebar-close-btn');
+                    if (sidebarCloseBtn) sidebarCloseBtn.addEventListener('click', closeSidebar);
                     
                     // Close sidebar on navigation link click (mobile)
                     const sidebarLinks = sidebar.querySelectorAll('a');
