@@ -10,6 +10,30 @@ function getCsrfToken() {
     return meta ? meta.getAttribute('content') : '';
 }
 
+function toggleTheme() {
+    const root = document.documentElement;
+    const isDark = root.classList.toggle('dark');
+    const theme = isDark ? 'dark' : 'light';
+    try { localStorage.setItem('tasky-theme', theme); } catch (_) {}
+
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isDark ? '#0f172a' : '#2563eb');
+
+    // Sync to server if user is authenticated (CSRF token present)
+    const csrfToken = getCsrfToken();
+    const isAuthed = document.body.dataset.authenticated === 'true';
+    if (isAuthed && csrfToken) {
+        fetch('/profile/theme', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken,
+            },
+            body: JSON.stringify({ theme })
+        }).catch(() => {});
+    }
+}
+
 function handleNewTaskClick() {
     if (document.getElementById('createTaskModal')) {
         openCreateTaskModal();

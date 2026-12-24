@@ -748,6 +748,23 @@ def profile():
     return render_template('profile.html', user=user_data)
 
 
+@app.route('/profile/theme', methods=['POST'])
+@login_required
+def update_theme():
+    """Persist light/dark theme toggle from the navbar without reloading."""
+    data = request.get_json(silent=True) or {}
+    theme = data.get('theme', '')
+    if theme not in VALID_THEMES:
+        return jsonify({'success': False, 'message': 'Invalid theme.'}), 400
+    try:
+        UserModel.update_user(current_user.id, {'preferences.theme': theme})
+        _invalidate_cached_user(current_user.id)
+        return jsonify({'success': True, 'theme': theme})
+    except Exception:
+        app.logger.exception('Failed to save theme preference')
+        return jsonify({'success': False, 'message': 'Failed to save theme.'}), 500
+
+
 @app.route('/profile/change-password', methods=['POST'])
 @login_required
 @limiter.limit('10 per minute')
