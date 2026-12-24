@@ -200,6 +200,16 @@ class UserModel:
             {'$set': {'password': new_password_hash}}
         )
 
+    @staticmethod
+    def find_users_with_notifications():
+        """Return users who have notifications enabled."""
+        return list(
+            get_db().users.find(
+                {'preferences.notifications': {'$ne': False}},
+                {'name': 1, 'email': 1},
+            )
+        )
+
 
 # Task Operations
 class TaskModel:
@@ -350,6 +360,29 @@ class TaskModel:
             'per_page': per_page,
             'total_pages': (total_count + per_page - 1) // per_page
         }
+
+    @staticmethod
+    def find_due_summary(user_id, limit=15):
+        """Return pending tasks due today or overdue for notifications."""
+        oid = _parse_object_id(user_id)
+        if oid is None:
+            return {'due_today': [], 'overdue': []}
+        today_start, tomorrow_start, _ = _today_utc_bounds()
+        proj = {'title': 1, 'priority': 1, 'deadline': 1}
+        col = get_db().tasks
+        due_today = list(
+            col.find(
+                {'user_id': oid, 'completed': False, 'deadline': {'$gte': today_start, '$lt': tomorrow_start}},
+                proj,
+            ).limit(limit)
+        )
+        overdue = list(
+            col.find(
+                {'user_id': oid, 'completed': False, 'deadline': {'$lt': today_start}},
+                proj,
+            ).sort('deadline', 1).limit(limit)
+        )
+        return {'due_today': due_today, 'overdue': overdue}
 
     @staticmethod
     def export_by_user(user_id):

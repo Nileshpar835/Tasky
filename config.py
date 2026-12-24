@@ -52,6 +52,9 @@ class Config:
     GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
     GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-2.5-flash')
 
+    # Optional secret for scheduled email reminder cron webhook
+    CRON_SECRET = os.getenv('CRON_SECRET', '')
+
     # Compression
     COMPRESS_MIN_SIZE = 500
 

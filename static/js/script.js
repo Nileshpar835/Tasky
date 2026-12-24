@@ -1713,3 +1713,138 @@ function submitAiMessage(event) {
     });
     return false;
 }
+
+// ============================================
+// BROWSER & EMAIL NOTIFICATIONS
+// ============================================
+
+function _updateNotifBadge() {
+    const badge = document.getElementById('notifStatusBadge');
+    if (!badge) return;
+    if (!('Notification' in window)) {
+        badge.textContent = 'Not supported';
+        badge.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300';
+        return;
+    }
+    if (Notification.permission === 'granted') {
+        badge.textContent = 'Alerts Allowed';
+        badge.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300';
+    } else if (Notification.permission === 'denied') {
+        badge.textContent = 'Blocked in Browser';
+        badge.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300';
+    } else {
+        badge.textContent = 'Not Enabled';
+        badge.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300';
+    }
+}
+
+function _showSystemNotification(title, body) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    const options = { body, icon: '/static/icons/icon.svg', badge: '/static/icons/icon.svg' };
+    try {
+        if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.ready
+                .then(reg => reg.showNotification(title, options))
+                .catch(() => new Notification(title, options));
+        } else {
+            new Notification(title, options);
+        }
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+function enableBrowserNotifications() {
+    if (!('Notification' in window)) {
+        showToast('Your browser does not support notifications.', 'warning');
+        return;
+    }
+    if (Notification.permission === 'granted') {
+        _updateNotifBadge();
+        showToast('Browser notifications are already enabled!', 'success');
+        return;
+    }
+    if (Notification.permission === 'denied') {
+        _updateNotifBadge();
+        showToast('Notifications are blocked. Allow them in your browser site settings.', 'warning');
+        return;
+    }
+    Notification.requestPermission().then(permission => {
+        _updateNotifBadge();
+        if (permission === 'granted') {
+            _showSystemNotification('Tasky Notifications Enabled', 'You will now receive alerts for due and overdue tasks.');
+            showToast('Browser notifications enabled!', 'success');
+        } else {
+            showToast('Notification permission was not granted.', 'warning');
+        }
+    });
+}
+
+function sendTestBrowserNotification() {
+    if (!('Notification' in window)) {
+        showToast('Your browser does not support notifications.', 'warning');
+        return;
+    }
+    if (Notification.permission !== 'granted') {
+        enableBrowserNotifications();
+        return;
+    }
+    const ok = _showSystemNotification('Tasky Test Alert', 'Browser notifications are working on this device!');
+    if (ok) showToast('Test browser alert sent!', 'success');
+}
+
+function sendTestEmailReminder(btn) {
+    if (btn) btn.disabled = true;
+    fetch('/notifications/test-email', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+        }
+    })
+    .then(parseJsonResponse)
+    .then(res => {
+        if (btn) btn.disabled = false;
+        showToast(res.message || (res.success ? 'Test email sent!' : 'Failed to send email.'), res.success ? 'success' : 'warning');
+    })
+    .catch(err => {
+        if (btn) btn.disabled = false;
+        showToast(err.message || 'Failed to send test email.', 'error');
+    });
+}
+
+function checkDueTaskNotifications() {
+    if (document.body.dataset.authenticated !== 'true') return;
+    if (document.body.dataset.notifications !== 'true') return;
+    if (!document.getElementById('dashboardDynamic')) return;
+
+    // Show once per browser session so navigating/reloading never spams
+    try {
+        if (sessionStorage.getItem('tasky-due-notified') === '1') return;
+    } catch (_) {}
+
+    fetch('/notifications/due', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(parseJsonResponse)
+        .then(data => {
+            if (!data.enabled) return;
+            const overdueCount = (data.overdue || []).length;
+            const todayCount = (data.due_today || []).length;
+            if (!overdueCount && !todayCount) return;
+
+            const parts = [];
+            if (overdueCount) parts.push(`${overdueCount} overdue`);
+            if (todayCount) parts.push(`${todayCount} due today`);
+            const summary = `You have ${parts.join(' and ')} task(s).`;
+
+            _showSystemNotification('Tasky Reminder', summary);
+            showToast(summary, overdueCount ? 'warning' : 'info');
+            try { sessionStorage.setItem('tasky-due-notified', '1'); } catch (_) {}
+        })
+        .catch(() => {});
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    _updateNotifBadge();
+    setTimeout(checkDueTaskNotifications, 1200);
+});

@@ -246,15 +246,8 @@ def _csv_safe(value):
     return text
 
 
-def _send_password_reset_email(recipient_email, reset_link):
-    """Send password reset email via Resend HTTPS API (preferred on Render) or SMTP fallback."""
-    subject = 'Tasky - Password Reset Request'
-    body = (
-        'You requested a password reset for your Tasky account.\n\n'
-        f'Reset your password using this link (expires in 1 hour):\n{reset_link}\n\n'
-        'If you did not request this, you can safely ignore this email.'
-    )
-
+def _send_email(recipient_email, subject, body):
+    """Send an email via Resend HTTPS API (preferred on Render) or SMTP fallback."""
     resend_api_key = app.config.get('RESEND_API_KEY')
     if resend_api_key:
         payload = json.dumps({
@@ -279,8 +272,8 @@ def _send_password_reset_email(recipient_email, reset_link):
     mail_password = app.config.get('MAIL_PASSWORD')
     if not mail_username or not mail_password:
         app.logger.warning(
-            'Password reset requested but neither RESEND_API_KEY nor SMTP credentials are configured; '
-            'reset email was not sent.'
+            'Email requested (%s) but neither RESEND_API_KEY nor SMTP credentials are configured.',
+            subject,
         )
         return False
 
@@ -296,6 +289,43 @@ def _send_password_reset_email(recipient_email, reset_link):
         server.login(mail_username, mail_password)
         server.send_message(msg)
     return True
+
+
+def _email_is_configured():
+    return bool(app.config.get('RESEND_API_KEY') or (app.config.get('MAIL_USERNAME') and app.config.get('MAIL_PASSWORD')))
+
+
+def _send_password_reset_email(recipient_email, reset_link):
+    """Send password reset email."""
+    subject = 'Tasky - Password Reset Request'
+    body = (
+        'You requested a password reset for your Tasky account.\n\n'
+        f'Reset your password using this link (expires in 1 hour):\n{reset_link}\n\n'
+        'If you did not request this, you can safely ignore this email.'
+    )
+    return _send_email(recipient_email, subject, body)
+
+
+def _format_reminder_email(name, summary):
+    """Format a plain-text due/overdue task reminder email."""
+    lines = [f"Hi {name},", "", "Here is your Tasky task reminder:"]
+    overdue = summary.get('overdue') or []
+    due_today = summary.get('due_today') or []
+    if overdue:
+        lines.append("")
+        lines.append(f"Overdue ({len(overdue)}):")
+        for t in overdue:
+            dl = t['deadline'].strftime('%Y-%m-%d') if t.get('deadline') else ''
+            lines.append(f"  - [{t.get('priority', 'Medium')}] {t.get('title', '')} (due {dl})")
+    if due_today:
+        lines.append("")
+        lines.append(f"Due Today ({len(due_today)}):")
+        for t in due_today:
+            lines.append(f"  - [{t.get('priority', 'Medium')}] {t.get('title', '')}")
+    if not overdue and not due_today:
+        lines.extend(["", "You have no overdue or due-today tasks right now. Great job!"])
+    lines.extend(["", "Open Tasky to manage your tasks."])
+    return "\n".join(lines)
 
 
 # User class for Flask-Login
@@ -945,6 +975,81 @@ def ai_assistant():
         model=app.config.get('GEMINI_MODEL', 'gemini-2.5-flash'),
     )
     return jsonify(result), status_code
+
+
+@app.route('/notifications/due')
+@login_required
+def notifications_due():
+    """Return due-today and overdue tasks for browser notifications."""
+    enabled = bool(current_user.preferences.get('notifications', True))
+    if not enabled:
+        return jsonify({'enabled': False, 'due_today': [], 'overdue': []})
+    summary = TaskModel.find_due_summary(current_user.id, limit=10)
+    return jsonify({
+        'enabled': True,
+        'due_today': [
+            {'id': str(t['_id']), 'title': t.get('title', ''), 'priority': t.get('priority', 'Medium')}
+            for t in summary['due_today']
+        ],
+        'overdue': [
+            {
+                'id': str(t['_id']),
+                'title': t.get('title', ''),
+                'priority': t.get('priority', 'Medium'),
+                'deadline': t['deadline'].strftime('%Y-%m-%d') if t.get('deadline') else '',
+            }
+            for t in summary['overdue']
+        ],
+    })
+
+
+@app.route('/notifications/test-email', methods=['POST'])
+@login_required
+@limiter.limit('5 per minute')
+def notifications_test_email():
+    """Send a test reminder email to the logged-in user."""
+    if not _email_is_configured():
+        return jsonify({
+            'success': False,
+            'message': 'Email is not configured on the server yet. Add RESEND_API_KEY in Render Environment settings.'
+        }), 503
+    try:
+        summary = TaskModel.find_due_summary(current_user.id, limit=10)
+        body = _format_reminder_email(current_user.name, summary)
+        ok = _send_email(current_user.email, 'Tasky - Test Reminder Notification', body)
+        if not ok:
+            return jsonify({'success': False, 'message': 'Email provider rejected the request.'}), 502
+        return jsonify({'success': True, 'message': f'Test reminder sent to {current_user.email}!'})
+    except Exception:
+        app.logger.exception('Test reminder email failed')
+        return jsonify({'success': False, 'message': 'Failed to send test email. Check RESEND_API_KEY / EMAIL_FROM.'}), 500
+
+
+@app.route('/notifications/send-reminders', methods=['POST'])
+@csrf.exempt
+@limiter.limit('5 per hour')
+def notifications_send_reminders():
+    """Trigger daily reminder emails for all opted-in users via X-Cron-Secret."""
+    expected = app.config.get('CRON_SECRET', '')
+    provided = request.headers.get('X-Cron-Secret', '')
+    if not expected or not secrets.compare_digest(expected, provided):
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 401
+    if not _email_is_configured():
+        return jsonify({'success': False, 'message': 'Email not configured'}), 503
+
+    sent = 0
+    for user in UserModel.find_users_with_notifications():
+        summary = TaskModel.find_due_summary(user['_id'], limit=15)
+        if not summary['due_today'] and not summary['overdue']:
+            continue
+        try:
+            body = _format_reminder_email(user.get('name', 'there'), summary)
+            if _send_email(user['email'], 'Tasky - Daily Task Reminder', body):
+                sent += 1
+        except Exception:
+            app.logger.exception('Reminder email failed for user %s', user.get('_id'))
+
+    return jsonify({'success': True, 'sent': sent})
 
 
 @app.route('/analytics')
