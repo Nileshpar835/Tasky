@@ -206,7 +206,7 @@ class TaskModel:
     """Task model operations"""
 
     @staticmethod
-    def create_task(user_id, title, description, priority, deadline, tags=None, return_doc=False):
+    def create_task(user_id, title, description, priority, deadline, tags=None, recurrence='none', return_doc=False):
         """Create a new task. Set return_doc=True to avoid a follow-up find_by_id."""
         oid = _parse_object_id(user_id)
         if oid is None:
@@ -220,6 +220,9 @@ class TaskModel:
             'priority': priority,
             'deadline': deadline,
             'tags': list(tags) if tags else [],
+            'recurrence': recurrence if recurrence in ('none', 'daily', 'weekdays', 'weekly', 'monthly') else 'none',
+            'pinned': False,
+            'subtasks': [],
             'completed': False,
             'created_at': now,
             'updated_at': now
@@ -299,7 +302,7 @@ class TaskModel:
                         '_has_deadline': {'$cond': [{'$ifNull': ['$deadline', False]}, 0, 1]}
                     }
                 },
-                {'$sort': {'_has_deadline': 1, 'deadline': 1, 'created_at': -1}},
+                {'$sort': {'pinned': -1, '_has_deadline': 1, 'deadline': 1, 'created_at': -1}},
                 {'$project': {'_has_deadline': 0}},
             ])
         elif sort_by == 'priority':
@@ -318,11 +321,11 @@ class TaskModel:
                         }
                     }
                 },
-                {'$sort': {'_priority_rank': 1, 'created_at': -1}},
+                {'$sort': {'pinned': -1, '_priority_rank': 1, 'created_at': -1}},
                 {'$project': {'_priority_rank': 0}},
             ])
         else:
-            pipeline.append({'$sort': {'created_at': -1}})
+            pipeline.append({'$sort': {'pinned': -1, 'created_at': -1}})
 
         pipeline.append({
             '$facet': {
@@ -362,6 +365,9 @@ class TaskModel:
             'completed': 1,
             'deadline': 1,
             'tags': 1,
+            'recurrence': 1,
+            'pinned': 1,
+            'subtasks': 1,
             'created_at': 1,
         }
         return (
@@ -464,6 +470,177 @@ class TaskModel:
                 'updated_at': _utc_now()
             }}]
         )
+
+    @staticmethod
+    def toggle_pin(task_id, current_pinned=None):
+        """Atomically toggle pinned state on a task and return updated document."""
+        oid = _parse_object_id(task_id)
+        if oid is None:
+            return None
+        new_val = (not bool(current_pinned)) if current_pinned is not None else None
+        collection = get_db().tasks
+        if new_val is not None:
+            return collection.find_one_and_update(
+                {'_id': oid},
+                {'$set': {'pinned': new_val, 'updated_at': _utc_now()}},
+                return_document=ReturnDocument.AFTER,
+            )
+        return collection.find_one_and_update(
+            {'_id': oid},
+            [{'$set': {'pinned': {'$not': {'$ifNull': ['$pinned', False]}}, 'updated_at': _utc_now()}}],
+            return_document=ReturnDocument.AFTER,
+        )
+
+    @staticmethod
+    def add_subtask(task_id, sub_id, title):
+        """Append a subtask item (max 20) to a task."""
+        oid = _parse_object_id(task_id)
+        if oid is None:
+            return None
+        return get_db().tasks.find_one_and_update(
+            {'_id': oid},
+            {
+                '$push': {'subtasks': {'$each': [{'id': sub_id, 'title': title, 'done': False}], '$slice': -20}},
+                '$set': {'updated_at': _utc_now()},
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+
+    @staticmethod
+    def toggle_subtask(task_id, sub_id, new_done):
+        """Toggle completion status of a specific subtask."""
+        oid = _parse_object_id(task_id)
+        if oid is None:
+            return None
+        return get_db().tasks.find_one_and_update(
+            {'_id': oid, 'subtasks.id': sub_id},
+            {'$set': {'subtasks.$.done': bool(new_done), 'updated_at': _utc_now()}},
+            return_document=ReturnDocument.AFTER,
+        )
+
+    @staticmethod
+    def delete_subtask(task_id, sub_id):
+        """Remove a subtask by ID."""
+        oid = _parse_object_id(task_id)
+        if oid is None:
+            return None
+        return get_db().tasks.find_one_and_update(
+            {'_id': oid},
+            {'$pull': {'subtasks': {'id': sub_id}}, '$set': {'updated_at': _utc_now()}},
+            return_document=ReturnDocument.AFTER,
+        )
+
+    @staticmethod
+    def bulk_insert_tasks(user_id, docs):
+        """Insert imported task documents for a user (capped batch)."""
+        oid = _parse_object_id(user_id)
+        if oid is None or not docs:
+            return 0
+        now = _utc_now()
+        prepared = []
+        for item in docs:
+            prepared.append({
+                'user_id': oid,
+                'title': item['title'],
+                'description': item.get('description', ''),
+                'priority': item.get('priority', 'Medium'),
+                'deadline': item.get('deadline'),
+                'tags': item.get('tags', []),
+                'recurrence': item.get('recurrence', 'none'),
+                'pinned': bool(item.get('pinned', False)),
+                'subtasks': item.get('subtasks', []),
+                'completed': bool(item.get('completed', False)),
+                'created_at': now,
+                'updated_at': now,
+            })
+        res = get_db().tasks.insert_many(prepared)
+        return len(res.inserted_ids)
+
+    @staticmethod
+    def get_analytics(user_id):
+        """Compute full productivity insights in a single MongoDB aggregation."""
+        oid = _parse_object_id(user_id)
+        today_start, _, _ = _today_utc_bounds()
+        week_start = today_start - timedelta(days=6)
+        empty = {
+            'total': 0, 'completed': 0, 'pending': 0, 'overdue': 0,
+            'pinned': 0, 'completion_rate': 0,
+            'by_priority': {'High': 0, 'Medium': 0, 'Low': 0},
+            'top_tags': [],
+            'daily_completed': [
+                {'date': (week_start + timedelta(days=i)).strftime('%a'), 'count': 0}
+                for i in range(7)
+            ],
+        }
+        if oid is None:
+            return empty
+
+        pipeline = [
+            {'$match': {'user_id': oid}},
+            {
+                '$facet': {
+                    'summary': [{
+                        '$group': {
+                            '_id': None,
+                            'total': {'$sum': 1},
+                            'completed': {'$sum': {'$cond': [{'$eq': ['$completed', True]}, 1, 0]}},
+                            'pending': {'$sum': {'$cond': [{'$eq': ['$completed', False]}, 1, 0]}},
+                            'pinned': {'$sum': {'$cond': [{'$eq': ['$pinned', True]}, 1, 0]}},
+                            'overdue': {
+                                '$sum': {'$cond': [{'$and': [
+                                    {'$eq': ['$completed', False]},
+                                    {'$ne': ['$deadline', None]},
+                                    {'$lt': ['$deadline', today_start]},
+                                ]}, 1, 0]}
+                            },
+                            'high': {'$sum': {'$cond': [{'$eq': ['$priority', 'High']}, 1, 0]}},
+                            'medium': {'$sum': {'$cond': [{'$eq': ['$priority', 'Medium']}, 1, 0]}},
+                            'low': {'$sum': {'$cond': [{'$eq': ['$priority', 'Low']}, 1, 0]}},
+                        }
+                    }],
+                    'top_tags': [
+                        {'$unwind': '$tags'},
+                        {'$group': {'_id': '$tags', 'count': {'$sum': 1}}},
+                        {'$sort': {'count': -1, '_id': 1}},
+                        {'$limit': 8},
+                    ],
+                    'daily': [
+                        {'$match': {'completed': True, 'updated_at': {'$gte': week_start}}},
+                        {'$group': {
+                            '_id': {'$dateToString': {'format': '%Y-%m-%d', 'date': '$updated_at'}},
+                            'count': {'$sum': 1},
+                        }},
+                    ],
+                }
+            }
+        ]
+
+        res = next(get_db().tasks.aggregate(pipeline), {})
+        s = (res.get('summary') or [{}])[0]
+        total = s.get('total', 0)
+        completed = s.get('completed', 0)
+        daily_map = {d['_id']: d['count'] for d in res.get('daily', [])}
+        daily_completed = []
+        for i in range(7):
+            day = week_start + timedelta(days=i)
+            key = day.strftime('%Y-%m-%d')
+            daily_completed.append({'date': day.strftime('%a'), 'count': daily_map.get(key, 0)})
+
+        return {
+            'total': total,
+            'completed': completed,
+            'pending': s.get('pending', 0),
+            'overdue': s.get('overdue', 0),
+            'pinned': s.get('pinned', 0),
+            'completion_rate': round((completed / total) * 100) if total else 0,
+            'by_priority': {
+                'High': s.get('high', 0),
+                'Medium': s.get('medium', 0),
+                'Low': s.get('low', 0),
+            },
+            'top_tags': [{'tag': d['_id'], 'count': d['count']} for d in res.get('top_tags', [])],
+            'daily_completed': daily_completed,
+        }
 
     @staticmethod
     def get_statistics(user_id):

@@ -89,18 +89,20 @@ function openEditModalFromButton(button) {
         button.dataset.taskDescription || '',
         button.dataset.taskPriority || 'Medium',
         button.dataset.taskDeadline || '',
-        button.dataset.taskTags || ''
+        button.dataset.taskTags || '',
+        button.dataset.taskRecurrence || 'none'
     );
 }
 
 // Open edit modal with task data
-function openEditModal(taskId, title, description, priority, deadline, tags) {
+function openEditModal(taskId, title, description, priority, deadline, tags, recurrence) {
     const idField = document.getElementById('editTaskId');
     const titleField = document.getElementById('editTitle');
     const descField = document.getElementById('editDescription');
     const priorityField = document.getElementById('editPriority');
     const deadlineField = document.getElementById('editDeadline');
     const tagsField = document.getElementById('editTags');
+    const recurrenceField = document.getElementById('editRecurrence');
     if (!idField || !titleField) return;
 
     idField.value = taskId;
@@ -108,16 +110,25 @@ function openEditModal(taskId, title, description, priority, deadline, tags) {
     if (descField) descField.value = description || '';
     if (priorityField) priorityField.value = priority || 'Medium';
     if (deadlineField) deadlineField.value = deadline || '';
+    if (recurrenceField) recurrenceField.value = recurrence || 'none';
     if (tagsField) tagsField.value = tags || '';
     if (typeof setPickerTags === 'function') setPickerTags('edit', tags || '');
     openEditTaskModal();
 }
 
-// Keyboard shortcuts: Esc closes modals, N opens New Task, / focuses search
+// Keyboard shortcuts: Ctrl+K palette, Esc closes modals, N new task, / search, ? help
 document.addEventListener('keydown', function(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openCommandPalette();
+        return;
+    }
+
     if (e.key === 'Escape') {
         closeCreateTaskModal();
         closeEditTaskModal();
+        closeCommandPalette();
+        closeShortcutsModal();
         return;
     }
 
@@ -138,6 +149,9 @@ document.addEventListener('keydown', function(e) {
             e.preventDefault();
             search.focus();
         }
+    } else if (e.key === '?') {
+        e.preventDefault();
+        openShortcutsModal();
     }
 });
 
@@ -329,7 +343,8 @@ function submitCreateTask(event) {
         description: formData.get('description'),
         priority: formData.get('priority'),
         deadline: formData.get('deadline'),
-        tags: formData.get('tags') || ''
+        tags: formData.get('tags') || '',
+        recurrence: formData.get('recurrence') || 'none'
     };
 
     if (!data.title || data.title.trim() === '') {
@@ -396,7 +411,8 @@ function submitEditTask(event) {
         description: formData.get('description'),
         priority: formData.get('priority'),
         deadline: formData.get('deadline'),
-        tags: formData.get('tags') || ''
+        tags: formData.get('tags') || '',
+        recurrence: formData.get('recurrence') || 'none'
     };
 
     if (!data.title || data.title.trim() === '') {
@@ -445,41 +461,88 @@ function submitEditTask(event) {
     });
 }
 
+const _pendingDeletes = new Map();
+
+function showUndoToast(message, onUndo, onCommit, delayMs = 5000) {
+    const toast = document.createElement('div');
+    toast.className = 'fixed bottom-4 right-4 z-50 max-w-md animate-slide-up';
+    toast.innerHTML = `
+        <div class="bg-slate-900 dark:bg-slate-700 text-white px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-4">
+            <span class="text-sm font-medium">${escapeHtml(message)}</span>
+            <button type="button" class="undo-btn text-xs font-bold uppercase tracking-wide text-amber-300 hover:text-amber-200">Undo</button>
+        </div>
+    `;
+    document.body.appendChild(toast);
+
+    let undone = false;
+    const timer = setTimeout(() => {
+        if (!undone) onCommit();
+        toast.remove();
+    }, delayMs);
+
+    toast.querySelector('.undo-btn').addEventListener('click', () => {
+        undone = true;
+        clearTimeout(timer);
+        toast.remove();
+        onUndo();
+    });
+}
+
 function deleteTaskAjax(event, taskId) {
     event.preventDefault();
-    if (!confirm('Delete this task?')) return false;
-
     const card = document.querySelector(`[data-task-id="${taskId}"]`);
-    const wasOverdue = card && card.dataset.overdue === 'true';
+    if (!card) return false;
+    const wasOverdue = card.dataset.overdue === 'true';
+    const wasCompleted = card.classList.contains('opacity-75');
 
-    fetch(`/task/delete/${encodeURIComponent(taskId)}`, {
-        method: 'POST',
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': getCsrfToken(),
+    // Optimistically hide card immediately (no blocking confirm popup!)
+    card.style.display = 'none';
+    adjustStat('stat-total', -1);
+    if (wasCompleted) adjustStat('stat-completed', -1);
+    else {
+        adjustStat('stat-pending', -1);
+        if (wasOverdue) adjustStat('stat-overdue', -1);
+    }
+
+    showUndoToast(
+        'Task deleted',
+        () => {
+            card.style.display = '';
+            adjustStat('stat-total', 1);
+            if (wasCompleted) adjustStat('stat-completed', 1);
+            else {
+                adjustStat('stat-pending', 1);
+                if (wasOverdue) adjustStat('stat-overdue', 1);
+            }
+            showToast('Task restored', 'info');
+        },
+        () => {
+            fetch(`/task/delete/${encodeURIComponent(taskId)}`, {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRFToken': getCsrfToken(),
+                }
+            })
+            .then(parseJsonResponse)
+            .then(result => {
+                if (!result.success) throw new Error(result.message || 'Delete failed');
+                card.remove();
+                updateBulkSelection();
+                ensureEmptyStateIfNeeded();
+            })
+            .catch(error => {
+                card.style.display = '';
+                adjustStat('stat-total', 1);
+                if (wasCompleted) adjustStat('stat-completed', 1);
+                else {
+                    adjustStat('stat-pending', 1);
+                    if (wasOverdue) adjustStat('stat-overdue', 1);
+                }
+                showToast(error.message || 'Failed to delete task', 'error');
+            });
         }
-    })
-    .then(parseJsonResponse)
-    .then(result => {
-        if (!result.success) {
-            throw new Error(result.message || 'Failed to delete task');
-        }
-        if (card) card.remove();
-        adjustStat('stat-total', -1);
-        if (result.was_completed) {
-            adjustStat('stat-completed', -1);
-        } else {
-            adjustStat('stat-pending', -1);
-            if (wasOverdue) adjustStat('stat-overdue', -1);
-        }
-        updateBulkSelection();
-        ensureEmptyStateIfNeeded();
-        showToast('Task deleted!', 'success');
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        showToast(error.message || 'Failed to delete task', 'error');
-    });
+    );
     return false;
 }
 
@@ -539,6 +602,15 @@ function toggleTask(taskId) {
             if (overEl && taskCard.dataset.overdue === 'true') {
                 overEl.textContent = String(Math.max(0, (parseInt(overEl.textContent, 10) || 0) - delta));
             }
+        }
+
+        // If completing a recurring task created the next occurrence, show it immediately
+        if (data.next_task) {
+            const grid = document.getElementById('tasksGrid');
+            if (grid) grid.prepend(buildTaskCard(data.next_task));
+            adjustStat('stat-total', 1);
+            adjustStat('stat-pending', 1);
+            showToast(`Next recurring task scheduled (${data.next_task.deadline_label || 'soon'})`, 'info');
         }
     })
     .catch(error => {
@@ -1102,3 +1174,417 @@ style.textContent = `
     }
 `;
 document.head.appendChild(style);
+
+// ============================================
+// PIN / STAR TASK
+// ============================================
+
+function togglePinTask(taskId, btn) {
+    if (!taskId) return;
+    fetch(`/task/pin/${encodeURIComponent(taskId)}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+        }
+    })
+    .then(parseJsonResponse)
+    .then(result => {
+        if (!result.success) throw new Error(result.message || 'Failed to update pin');
+        const pinned = Boolean(result.pinned);
+        const svg = btn?.querySelector('svg');
+        if (btn) {
+            btn.classList.toggle('text-amber-500', pinned);
+            btn.classList.toggle('text-slate-300', !pinned);
+            btn.classList.toggle('dark:text-slate-600', !pinned);
+            btn.title = pinned ? 'Unpin' : 'Pin to top';
+        }
+        if (svg) svg.setAttribute('fill', pinned ? 'currentColor' : 'none');
+
+        const card = document.querySelector(`[data-task-id="${taskId}"]`);
+        const grid = document.getElementById('tasksGrid');
+        if (pinned && card && grid) {
+            grid.prepend(card);
+        }
+        showToast(pinned ? 'Task pinned to top' : 'Task unpinned', 'info');
+    })
+    .catch(err => showToast(err.message || 'Failed to pin task', 'error'));
+}
+
+// ============================================
+// SUBTASKS / CHECKLISTS (AJAX)
+// ============================================
+
+function toggleSubtasksPanel(taskId) {
+    const panel = document.getElementById(`subtasks-${taskId}`);
+    if (panel) panel.classList.toggle('hidden');
+}
+
+function _renderSubtasksBox(taskId, subtasks) {
+    const box = document.querySelector(`[data-subtask-task="${taskId}"]`);
+    if (!box) return;
+    const list = subtasks || [];
+    const done = list.filter(s => s.done).length;
+    const pct = list.length ? Math.round((done / list.length) * 100) : 0;
+
+    const summary = box.querySelector('.subtasks-summary');
+    if (summary) summary.textContent = list.length ? `${done}/${list.length} subtasks done` : '+ Add checklist';
+
+    let bar = box.querySelector('.subtasks-bar');
+    if (list.length) {
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.className = 'subtasks-bar mt-1.5 h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden';
+            bar.innerHTML = '<div class="h-full bg-blue-500 rounded-full transition-all"></div>';
+            box.querySelector('button')?.after(bar);
+        }
+        const fill = bar.querySelector('div');
+        if (fill) fill.style.width = `${pct}%`;
+    } else if (bar) {
+        bar.remove();
+    }
+
+    const listEl = box.querySelector('.subtasks-list');
+    if (!listEl) return;
+    listEl.innerHTML = list.map(s => `
+        <div class="flex items-center justify-between gap-2 text-xs">
+            <label class="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
+                <input type="checkbox" ${s.done ? 'checked' : ''} onchange="toggleSubtaskAjax('${escapeHtml(taskId)}', '${escapeHtml(s.id)}')" class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600">
+                <span class="truncate ${s.done ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-200'}">${escapeHtml(s.title)}</span>
+            </label>
+            <button type="button" onclick="deleteSubtaskAjax('${escapeHtml(taskId)}', '${escapeHtml(s.id)}')" class="text-slate-300 hover:text-red-500 leading-none" aria-label="Remove subtask">×</button>
+        </div>
+    `).join('');
+}
+
+function addSubtaskAjax(event, taskId) {
+    event.preventDefault();
+    const input = event.target.querySelector('input');
+    const title = (input?.value || '').trim();
+    if (!title) return false;
+
+    fetch(`/task/${encodeURIComponent(taskId)}/subtasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+        body: JSON.stringify({ title })
+    })
+    .then(parseJsonResponse)
+    .then(res => {
+        if (!res.success) throw new Error(res.message || 'Failed to add subtask');
+        input.value = '';
+        _renderSubtasksBox(taskId, res.subtasks);
+    })
+    .catch(err => showToast(err.message || 'Failed to add subtask', 'error'));
+    return false;
+}
+
+function toggleSubtaskAjax(taskId, subId) {
+    fetch(`/task/${encodeURIComponent(taskId)}/subtasks/${encodeURIComponent(subId)}/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() }
+    })
+    .then(parseJsonResponse)
+    .then(res => {
+        if (!res.success) throw new Error(res.message || 'Failed to toggle subtask');
+        _renderSubtasksBox(taskId, res.subtasks);
+    })
+    .catch(err => showToast(err.message || 'Failed to toggle subtask', 'error'));
+}
+
+function deleteSubtaskAjax(taskId, subId) {
+    fetch(`/task/${encodeURIComponent(taskId)}/subtasks/${encodeURIComponent(subId)}`, {
+        method: 'DELETE',
+        headers: { 'X-CSRFToken': getCsrfToken() }
+    })
+    .then(parseJsonResponse)
+    .then(res => {
+        if (!res.success) throw new Error(res.message || 'Failed to remove subtask');
+        _renderSubtasksBox(taskId, res.subtasks);
+    })
+    .catch(err => showToast(err.message || 'Failed to remove subtask', 'error'));
+}
+
+// ============================================
+// NATURAL-LANGUAGE QUICK-ADD BAR
+// ============================================
+
+function parseQuickAdd(raw) {
+    let text = String(raw || '').trim();
+    const tags = [];
+    let priority = 'Medium';
+    let deadline = '';
+
+    // Extract #tags
+    text = text.replace(/#([a-zA-Z0-9_-]{1,24})/g, (_, t) => {
+        tags.push(t.toLowerCase());
+        return '';
+    });
+
+    // Extract !priority
+    text = text.replace(/!(high|medium|med|low)\b/gi, (_, p) => {
+        const lower = p.toLowerCase();
+        priority = lower === 'high' ? 'High' : (lower === 'low' ? 'Low' : 'Medium');
+        return '';
+    });
+
+    // Extract dates: today, tomorrow, or YYYY-MM-DD
+    const dateMatch = text.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    if (dateMatch) {
+        deadline = dateMatch[1];
+        text = text.replace(dateMatch[0], '');
+    } else if (/\btomorrow\b/i.test(text)) {
+        const d = new Date();
+        d.setDate(d.getDate() + 1);
+        deadline = d.toISOString().slice(0, 10);
+        text = text.replace(/\btomorrow\b/i, '');
+    } else if (/\btoday\b/i.test(text)) {
+        deadline = new Date().toISOString().slice(0, 10);
+        text = text.replace(/\btoday\b/i, '');
+    }
+
+    return {
+        title: text.replace(/\s+/g, ' ').trim(),
+        description: '',
+        priority,
+        deadline,
+        tags: tags.join(', '),
+        recurrence: 'none',
+    };
+}
+
+function submitQuickAdd(event) {
+    event.preventDefault();
+    const input = document.getElementById('quickAddInput');
+    if (!input || !input.value.trim()) return false;
+
+    const payload = parseQuickAdd(input.value);
+    if (!payload.title) {
+        showToast('Please include a task title', 'error');
+        return false;
+    }
+
+    input.disabled = true;
+    fetch('/task/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+        body: JSON.stringify(payload)
+    })
+    .then(parseJsonResponse)
+    .then(result => {
+        input.disabled = false;
+        if (!result.success) throw new Error(result.message || 'Failed to add task');
+        input.value = '';
+        if (result.task) {
+            let grid = document.getElementById('tasksGrid');
+            const emptyState = document.getElementById('emptyState');
+            if (!grid && emptyState) {
+                grid = document.createElement('div');
+                grid.id = 'tasksGrid';
+                grid.className = _currentLayoutClass();
+                emptyState.replaceWith(grid);
+            }
+            if (grid) grid.prepend(buildTaskCard(result.task));
+            addTagsToFilterBar(result.task.tags);
+            adjustStat('stat-total', 1);
+            adjustStat('stat-pending', 1);
+            if (isDeadlineOverdue(result.task.deadline)) adjustStat('stat-overdue', 1);
+            showToast('Task added!', 'success');
+        }
+    })
+    .catch(err => {
+        input.disabled = false;
+        showToast(err.message || 'Failed to add task', 'error');
+    });
+    return false;
+}
+
+// ============================================
+// GRID / LIST LAYOUT TOGGLE
+// ============================================
+
+function _currentLayoutClass() {
+    let layout = 'grid';
+    try { layout = localStorage.getItem('tasky-layout') || 'grid'; } catch (_) {}
+    return layout === 'list'
+        ? 'grid grid-cols-1 gap-3'
+        : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
+}
+
+function setDashboardLayout(layout) {
+    const mode = layout === 'list' ? 'list' : 'grid';
+    try { localStorage.setItem('tasky-layout', mode); } catch (_) {}
+    const grid = document.getElementById('tasksGrid');
+    if (grid) grid.className = _currentLayoutClass();
+
+    const gridBtn = document.getElementById('layoutGridBtn');
+    const listBtn = document.getElementById('layoutListBtn');
+    if (gridBtn && listBtn) {
+        const active = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white';
+        const idle = 'px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300';
+        gridBtn.className = mode === 'grid' ? active : idle;
+        listBtn.className = mode === 'list' ? active : idle;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    let saved = 'grid';
+    try { saved = localStorage.getItem('tasky-layout') || 'grid'; } catch (_) {}
+    setDashboardLayout(saved);
+});
+
+// ============================================
+// COMMAND PALETTE (Ctrl+K) & SHORTCUTS HELP (?)
+// ============================================
+
+const COMMAND_ITEMS = [
+    { label: 'New Task', hint: 'N', run: () => handleNewTaskClick() },
+    { label: 'Dashboard: All Tasks', hint: 'View', run: () => { window.location.href = '/dashboard?view=all'; } },
+    { label: 'Dashboard: Today', hint: 'View', run: () => { window.location.href = '/dashboard?view=today'; } },
+    { label: 'Dashboard: Upcoming 7 Days', hint: 'View', run: () => { window.location.href = '/dashboard?view=upcoming'; } },
+    { label: 'Dashboard: Overdue', hint: 'View', run: () => { window.location.href = '/dashboard?view=overdue'; } },
+    { label: 'Insights & Analytics', hint: 'Page', run: () => { window.location.href = '/analytics'; } },
+    { label: 'Profile & Settings', hint: 'Page', run: () => { window.location.href = '/profile'; } },
+    { label: 'Export CSV', hint: 'Download', run: () => { window.location.href = '/tasks/export'; } },
+    { label: 'Backup JSON', hint: 'Download', run: () => { window.location.href = '/tasks/export.json'; } },
+    { label: 'Toggle Light / Dark Theme', hint: 'Theme', run: () => toggleTheme() },
+    { label: 'Switch to Grid View', hint: 'Layout', run: () => setDashboardLayout('grid') },
+    { label: 'Switch to List View', hint: 'Layout', run: () => setDashboardLayout('list') },
+    { label: 'Open Focus Timer (25m)', hint: 'Pomodoro', run: () => openFocusTimer('Focus Session') },
+    { label: 'Keyboard Shortcuts', hint: '?', run: () => openShortcutsModal() },
+];
+
+function _renderCommandPalette(query) {
+    const list = document.getElementById('commandPaletteList');
+    if (!list) return;
+    const q = String(query || '').trim().toLowerCase();
+    const matches = COMMAND_ITEMS.filter(c => !q || c.label.toLowerCase().includes(q));
+    list.innerHTML = '';
+    if (!matches.length) {
+        list.innerHTML = '<div class="px-4 py-3 text-sm text-slate-400">No matching commands</div>';
+        return;
+    }
+    matches.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full px-4 py-2.5 text-left text-sm text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center justify-between';
+        btn.innerHTML = `<span>${escapeHtml(item.label)}</span><span class="text-xs text-slate-400 font-mono">${escapeHtml(item.hint)}</span>`;
+        btn.addEventListener('click', () => {
+            closeCommandPalette();
+            item.run();
+        });
+        list.appendChild(btn);
+    });
+}
+
+function openCommandPalette() {
+    const modal = document.getElementById('commandPalette');
+    const input = document.getElementById('commandPaletteInput');
+    if (!modal || !input) return;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    input.value = '';
+    _renderCommandPalette('');
+    input.focus();
+}
+
+function closeCommandPalette() {
+    const modal = document.getElementById('commandPalette');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+function openShortcutsModal() {
+    const modal = document.getElementById('shortcutsModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeShortcutsModal() {
+    const modal = document.getElementById('shortcutsModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const cpInput = document.getElementById('commandPaletteInput');
+    if (cpInput) {
+        cpInput.addEventListener('input', () => _renderCommandPalette(cpInput.value));
+    }
+    document.getElementById('commandPalette')?.addEventListener('click', function(e) {
+        if (e.target === this) closeCommandPalette();
+    });
+    document.getElementById('shortcutsModal')?.addEventListener('click', function(e) {
+        if (e.target === this) closeShortcutsModal();
+    });
+});
+
+// ============================================
+// FOCUS TIMER (POMODORO 25m / 5m)
+// ============================================
+
+let _focusRemaining = 25 * 60;
+let _focusInterval = null;
+
+function _updateFocusDisplay() {
+    const el = document.getElementById('focusTimerDisplay');
+    if (!el) return;
+    const m = String(Math.floor(_focusRemaining / 60)).padStart(2, '0');
+    const s = String(_focusRemaining % 60).padStart(2, '0');
+    el.textContent = `${m}:${s}`;
+}
+
+function openFocusTimer(taskTitle) {
+    const widget = document.getElementById('focusTimerWidget');
+    const titleEl = document.getElementById('focusTimerTask');
+    if (!widget) return;
+    if (titleEl) titleEl.textContent = taskTitle || 'Focus Session';
+    widget.classList.remove('hidden');
+    _updateFocusDisplay();
+}
+
+function closeFocusTimer() {
+    if (_focusInterval) { clearInterval(_focusInterval); _focusInterval = null; }
+    const btn = document.getElementById('focusTimerToggleBtn');
+    if (btn) btn.textContent = 'Start';
+    document.getElementById('focusTimerWidget')?.classList.add('hidden');
+}
+
+function toggleFocusTimer() {
+    const btn = document.getElementById('focusTimerToggleBtn');
+    if (_focusInterval) {
+        clearInterval(_focusInterval);
+        _focusInterval = null;
+        if (btn) btn.textContent = 'Resume';
+        return;
+    }
+    if (btn) btn.textContent = 'Pause';
+    _focusInterval = setInterval(() => {
+        if (_focusRemaining <= 1) {
+            clearInterval(_focusInterval);
+            _focusInterval = null;
+            _focusRemaining = 0;
+            _updateFocusDisplay();
+            if (btn) btn.textContent = 'Start';
+            showToast('Focus session complete!', 'success');
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification('Tasky Focus Timer', { body: 'Session complete! Take a short break.' });
+            }
+            return;
+        }
+        _focusRemaining -= 1;
+        _updateFocusDisplay();
+    }, 1000);
+}
+
+function resetFocusTimer(minutes) {
+    if (_focusInterval) { clearInterval(_focusInterval); _focusInterval = null; }
+    _focusRemaining = (minutes || 25) * 60;
+    const label = document.getElementById('focusTimerLabel');
+    if (label) label.textContent = minutes === 5 ? 'Short Break' : 'Focus Timer';
+    const btn = document.getElementById('focusTimerToggleBtn');
+    if (btn) btn.textContent = 'Start';
+    _updateFocusDisplay();
+}

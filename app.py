@@ -42,9 +42,11 @@ VALID_THEMES = {'light', 'dark'}
 VALID_SORTS = {'newest', 'deadline', 'priority'}
 VALID_VIEWS = {'all', 'today', 'upcoming', 'overdue'}
 VALID_BULK_ACTIONS = {'complete', 'pending', 'delete'}
+VALID_RECURRENCES = {'none', 'daily', 'weekdays', 'weekly', 'monthly'}
 MIN_PASSWORD_LENGTH = 8
 MAX_TAGS_PER_TASK = 8
 MAX_TAG_LENGTH = 24
+MAX_SUBTASKS_PER_TASK = 20
 
 # Initialize Flask app
 app = Flask(__name__)
@@ -153,6 +155,7 @@ def _extract_task_payload(source):
     raw_priority = source.get('priority', 'Medium')
     raw_deadline = source.get('deadline', '')
     raw_tags = source.get('tags', '')
+    raw_recurrence = source.get('recurrence', 'none')
 
     if not all(isinstance(v, str) for v in (raw_title, raw_description, raw_priority, raw_deadline)):
         return None, 'Task fields must be strings.'
@@ -162,6 +165,9 @@ def _extract_task_payload(source):
     priority = raw_priority.strip() or 'Medium'
     deadline_str = raw_deadline.strip()
     tags = _parse_tags(raw_tags)
+    recurrence = str(raw_recurrence).strip().lower() if raw_recurrence else 'none'
+    if recurrence not in VALID_RECURRENCES:
+        recurrence = 'none'
 
     if not title:
         return None, 'Task title is required.'
@@ -182,7 +188,53 @@ def _extract_task_payload(source):
         'priority': priority,
         'deadline': deadline,
         'tags': tags,
+        'recurrence': recurrence,
     }, None
+
+
+def _serialize_web_task(task):
+    """Serialize a task document for zero-reload AJAX responses."""
+    deadline = task.get('deadline')
+    return {
+        'id': str(task['_id']),
+        'title': task['title'],
+        'description': task.get('description', ''),
+        'priority': task['priority'],
+        'deadline': deadline.strftime('%Y-%m-%d') if deadline else '',
+        'deadline_label': deadline.strftime('%b %d, %Y') if deadline else '',
+        'tags': task.get('tags') or [],
+        'recurrence': task.get('recurrence', 'none'),
+        'pinned': bool(task.get('pinned', False)),
+        'subtasks': task.get('subtasks') or [],
+        'completed': bool(task.get('completed', False)),
+    }
+
+
+def _next_recurrence_deadline(deadline, recurrence):
+    """Compute the next due date for a recurring task."""
+    base = deadline or datetime.now(timezone.utc)
+    if base.tzinfo is None:
+        base = base.replace(tzinfo=timezone.utc)
+    base = datetime(base.year, base.month, base.day, tzinfo=timezone.utc)
+    if recurrence == 'daily':
+        return base + timedelta(days=1)
+    if recurrence == 'weekdays':
+        nxt = base + timedelta(days=1)
+        while nxt.weekday() >= 5:
+            nxt += timedelta(days=1)
+        return nxt
+    if recurrence == 'weekly':
+        return base + timedelta(days=7)
+    if recurrence == 'monthly':
+        year = base.year + (1 if base.month == 12 else 0)
+        month = 1 if base.month == 12 else base.month + 1
+        # Clamp day to valid end of month
+        for day in (base.day, 30, 29, 28):
+            try:
+                return datetime(year, month, day, tzinfo=timezone.utc)
+            except ValueError:
+                continue
+    return None
 
 
 def _csv_safe(value):
@@ -608,6 +660,7 @@ def create_task():
                 payload['priority'],
                 payload['deadline'],
                 tags=payload['tags'],
+                recurrence=payload['recurrence'],
                 return_doc=True,
             )
             if is_json:
@@ -615,16 +668,7 @@ def create_task():
                     'success': True,
                     'message': 'Task created successfully!',
                     'task_id': str(task['_id']),
-                    'task': {
-                        'id': str(task['_id']),
-                        'title': task['title'],
-                        'description': task.get('description', ''),
-                        'priority': task['priority'],
-                        'deadline': task['deadline'].strftime('%Y-%m-%d') if task.get('deadline') else '',
-                        'deadline_label': task['deadline'].strftime('%b %d, %Y') if task.get('deadline') else '',
-                        'tags': task.get('tags') or [],
-                        'completed': False,
-                    }
+                    'task': _serialize_web_task(task),
                 })
             flash('Task created successfully!', 'success')
             return redirect(url_for('dashboard'))
@@ -675,16 +719,7 @@ def edit_task(task_id):
                 return jsonify({
                     'success': True,
                     'message': 'Task updated successfully!',
-                    'task': {
-                        'id': str(updated['_id']),
-                        'title': updated['title'],
-                        'description': updated.get('description', ''),
-                        'priority': updated['priority'],
-                        'deadline': updated['deadline'].strftime('%Y-%m-%d') if updated.get('deadline') else '',
-                        'deadline_label': updated['deadline'].strftime('%b %d, %Y') if updated.get('deadline') else '',
-                        'tags': updated.get('tags') or [],
-                        'completed': bool(updated.get('completed', False)),
-                    }
+                    'task': _serialize_web_task(updated),
                 })
             flash('Task updated successfully!', 'success')
             return redirect(url_for('dashboard'))
@@ -751,20 +786,233 @@ def toggle_task(task_id):
         return jsonify({'success': False, 'message': 'Unauthorized'}), 403
 
     try:
+        was_completed = bool(task.get('completed', False))
         updated_task = TaskModel.toggle_complete(
             task_id,
-            current_completed=task.get('completed', False),
+            current_completed=was_completed,
             return_doc=True
         )
+
+        # If completing a recurring task, automatically schedule the next occurrence
+        next_task_payload = None
+        recurrence = task.get('recurrence', 'none')
+        if not was_completed and updated_task.get('completed') and recurrence in VALID_RECURRENCES - {'none'}:
+            next_deadline = _next_recurrence_deadline(task.get('deadline'), recurrence)
+            next_doc = TaskModel.create_task(
+                current_user.id,
+                task['title'],
+                task.get('description', ''),
+                task.get('priority', 'Medium'),
+                next_deadline,
+                tags=task.get('tags') or [],
+                recurrence=recurrence,
+                return_doc=True,
+            )
+            next_task_payload = _serialize_web_task(next_doc)
 
         return jsonify({
             'success': True,
             'completed': updated_task['completed'],
+            'next_task': next_task_payload,
             'message': 'Task status updated'
         })
     except Exception:
         app.logger.exception('Failed to toggle task %s', task_id)
         return jsonify({'success': False, 'message': 'Failed to update task status.'}), 500
+
+
+@app.route('/task/pin/<task_id>', methods=['POST'])
+@login_required
+def toggle_pin_task(task_id):
+    """Toggle pinned/starred state for a task."""
+    task = TaskModel.find_by_id(task_id)
+    if not task:
+        return jsonify({'success': False, 'message': 'Task not found.'}), 404
+    if str(task['user_id']) != current_user.id:
+        return jsonify({'success': False, 'message': 'Unauthorized.'}), 403
+    try:
+        updated = TaskModel.toggle_pin(task_id, current_pinned=task.get('pinned', False))
+        return jsonify({'success': True, 'pinned': bool(updated.get('pinned', False))})
+    except Exception:
+        app.logger.exception('Failed to toggle pin on task %s', task_id)
+        return jsonify({'success': False, 'message': 'Failed to update pin.'}), 500
+
+
+@app.route('/task/<task_id>/subtasks', methods=['POST'])
+@login_required
+def add_subtask(task_id):
+    """Add a subtask checklist item to a task."""
+    task = TaskModel.find_by_id(task_id)
+    if not task:
+        return jsonify({'success': False, 'message': 'Task not found.'}), 404
+    if str(task['user_id']) != current_user.id:
+        return jsonify({'success': False, 'message': 'Unauthorized.'}), 403
+    if len(task.get('subtasks') or []) >= MAX_SUBTASKS_PER_TASK:
+        return jsonify({'success': False, 'message': f'Maximum {MAX_SUBTASKS_PER_TASK} subtasks.'}), 400
+
+    data = request.get_json(silent=True) or {}
+    title = str(data.get('title', '')).strip()[:120]
+    if not title:
+        return jsonify({'success': False, 'message': 'Subtask title is required.'}), 400
+
+    sub_id = secrets.token_hex(6)
+    updated = TaskModel.add_subtask(task_id, sub_id, title)
+    return jsonify({'success': True, 'subtasks': updated.get('subtasks') or []})
+
+
+@app.route('/task/<task_id>/subtasks/<sub_id>/toggle', methods=['POST'])
+@login_required
+def toggle_subtask(task_id, sub_id):
+    """Toggle a subtask's done status."""
+    task = TaskModel.find_by_id(task_id)
+    if not task:
+        return jsonify({'success': False, 'message': 'Task not found.'}), 404
+    if str(task['user_id']) != current_user.id:
+        return jsonify({'success': False, 'message': 'Unauthorized.'}), 403
+
+    sub = next((s for s in (task.get('subtasks') or []) if s.get('id') == sub_id), None)
+    if not sub:
+        return jsonify({'success': False, 'message': 'Subtask not found.'}), 404
+
+    updated = TaskModel.toggle_subtask(task_id, sub_id, not sub.get('done', False))
+    return jsonify({'success': True, 'subtasks': updated.get('subtasks') or []})
+
+
+@app.route('/task/<task_id>/subtasks/<sub_id>', methods=['DELETE'])
+@login_required
+def delete_subtask(task_id, sub_id):
+    """Remove a subtask from a task."""
+    task = TaskModel.find_by_id(task_id)
+    if not task:
+        return jsonify({'success': False, 'message': 'Task not found.'}), 404
+    if str(task['user_id']) != current_user.id:
+        return jsonify({'success': False, 'message': 'Unauthorized.'}), 403
+
+    updated = TaskModel.delete_subtask(task_id, sub_id)
+    return jsonify({'success': True, 'subtasks': updated.get('subtasks') or []})
+
+
+@app.route('/task/<task_id>/calendar.ics')
+@login_required
+def download_task_ics(task_id):
+    """Download an RFC 5545 .ics calendar file for a task deadline."""
+    task = TaskModel.find_by_id(task_id)
+    if not task or str(task['user_id']) != current_user.id:
+        flash('Task not found.', 'danger')
+        return redirect(url_for('dashboard'))
+
+    deadline = task.get('deadline') or datetime.now(timezone.utc)
+    dt_str = deadline.strftime('%Y%m%d')
+    dt_end = (deadline + timedelta(days=1)).strftime('%Y%m%d')
+    summary = task.get('title', 'Task').replace('\r', ' ').replace('\n', ' ')
+    desc = task.get('description', '').replace('\r', ' ').replace('\n', '\\n')
+    uid = f"{task['_id']}@tasky"
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+
+    ics = (
+        "BEGIN:VCALENDAR\r\n"
+        "VERSION:2.0\r\n"
+        "PRODID:-//Tasky//Task Manager//EN\r\n"
+        "BEGIN:VEVENT\r\n"
+        f"UID:{uid}\r\n"
+        f"DTSTAMP:{stamp}\r\n"
+        f"DTSTART;VALUE=DATE:{dt_str}\r\n"
+        f"DTEND;VALUE=DATE:{dt_end}\r\n"
+        f"SUMMARY:{summary}\r\n"
+        f"DESCRIPTION:{desc}\r\n"
+        "END:VEVENT\r\n"
+        "END:VCALENDAR\r\n"
+    )
+    return Response(
+        ics,
+        mimetype='text/calendar; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="task-{task["_id"]}.ics"'},
+    )
+
+
+@app.route('/analytics')
+@login_required
+def analytics():
+    """Productivity insights & weekly trend page."""
+    insights = TaskModel.get_analytics(current_user.id)
+    return render_template('analytics.html', insights=insights)
+
+
+@app.route('/tasks/export.json')
+@login_required
+def export_tasks_json():
+    """Download a JSON backup of all user tasks."""
+    tasks = []
+    for t in TaskModel.export_by_user(current_user.id):
+        deadline = t.get('deadline')
+        created_at = t.get('created_at')
+        tasks.append({
+            'title': t.get('title', ''),
+            'description': t.get('description', ''),
+            'priority': t.get('priority', 'Medium'),
+            'completed': bool(t.get('completed', False)),
+            'deadline': deadline.strftime('%Y-%m-%d') if deadline else None,
+            'tags': t.get('tags') or [],
+            'created_at': created_at.isoformat() if created_at else None,
+        })
+    return Response(
+        json.dumps({'version': 1, 'tasks': tasks}, indent=2),
+        mimetype='application/json',
+        headers={'Content-Disposition': 'attachment; filename="tasky-backup.json"'},
+    )
+
+
+@app.route('/tasks/import', methods=['POST'])
+@login_required
+def import_tasks_json():
+    """Import tasks from an uploaded JSON backup (max 200 tasks)."""
+    upload = request.files.get('file')
+    if not upload:
+        flash('Please choose a JSON backup file.', 'danger')
+        return redirect(url_for('analytics'))
+    try:
+        raw = json.loads(upload.read(512 * 1024).decode('utf-8'))
+    except Exception:
+        flash('Invalid JSON backup file.', 'danger')
+        return redirect(url_for('analytics'))
+
+    items = raw.get('tasks') if isinstance(raw, dict) else (raw if isinstance(raw, list) else None)
+    if not isinstance(items, list):
+        flash('Backup file must contain a list of tasks.', 'danger')
+        return redirect(url_for('analytics'))
+
+    docs = []
+    for entry in items[:200]:
+        if not isinstance(entry, dict):
+            continue
+        title = str(entry.get('title', '')).strip()[:200]
+        if not title:
+            continue
+        priority = entry.get('priority', 'Medium')
+        if priority not in VALID_PRIORITIES:
+            priority = 'Medium'
+        deadline = None
+        if entry.get('deadline'):
+            try:
+                deadline = datetime.strptime(str(entry['deadline'])[:10], '%Y-%m-%d').replace(tzinfo=timezone.utc)
+            except ValueError:
+                deadline = None
+        docs.append({
+            'title': title,
+            'description': str(entry.get('description', '')).strip(),
+            'priority': priority,
+            'deadline': deadline,
+            'tags': _parse_tags(entry.get('tags', [])),
+            'completed': bool(entry.get('completed', False)),
+        })
+
+    if not docs:
+        flash('No valid tasks found in the backup file.', 'warning')
+        return redirect(url_for('analytics'))
+
+    inserted = TaskModel.bulk_insert_tasks(current_user.id, docs)
+    flash(f'Imported {inserted} task(s) successfully!', 'success')
+    return redirect(url_for('dashboard'))
 
 
 # Profile Management
