@@ -1528,6 +1528,61 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let _focusRemaining = 25 * 60;
 let _focusInterval = null;
+let _focusEndAt = null;
+let _focusCompleted = false;
+
+function _postSwTimer(payload) {
+    try {
+        if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage(payload);
+        } else if (navigator.serviceWorker) {
+            navigator.serviceWorker.ready
+                .then(reg => reg.active && reg.active.postMessage(payload))
+                .catch(() => {});
+        }
+    } catch (_) {}
+}
+
+function _finishFocusTimer() {
+    if (_focusCompleted) return;
+    _focusCompleted = true;
+    if (_focusInterval) { clearInterval(_focusInterval); _focusInterval = null; }
+    _focusEndAt = null;
+    _focusRemaining = 0;
+    _updateFocusDisplay();
+    const btn = document.getElementById('focusTimerToggleBtn');
+    if (btn) btn.textContent = 'Start';
+
+    const label = document.getElementById('focusTimerLabel')?.textContent || 'Focus Timer';
+    const taskName = document.getElementById('focusTimerTask')?.textContent || '';
+    const body = taskName ? `${label} finished for: ${taskName}` : `${label} complete! Take a short break.`;
+
+    _playTimerChime();
+    showToast(body, 'success');
+    if (typeof _showSystemNotification === 'function') {
+        _showSystemNotification('Tasky Focus Timer', body);
+    }
+    const originalTitle = document.title;
+    document.title = '⏰ Timer Done! - Tasky';
+    setTimeout(() => { document.title = originalTitle; }, 6000);
+}
+
+function _syncFocusFromClock() {
+    if (!_focusEndAt) return;
+    const secsLeft = Math.ceil((_focusEndAt - Date.now()) / 1000);
+    if (secsLeft <= 0) {
+        _finishFocusTimer();
+    } else {
+        _focusRemaining = secsLeft;
+        _updateFocusDisplay();
+    }
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && _focusEndAt) {
+        _syncFocusFromClock();
+    }
+});
 
 function _updateFocusDisplay() {
     const el = document.getElementById('focusTimerDisplay');
@@ -1548,6 +1603,8 @@ function openFocusTimer(taskTitle) {
 
 function closeFocusTimer() {
     if (_focusInterval) { clearInterval(_focusInterval); _focusInterval = null; }
+    _focusEndAt = null;
+    _postSwTimer({ type: 'CANCEL_TIMER' });
     const btn = document.getElementById('focusTimerToggleBtn');
     if (btn) btn.textContent = 'Start';
     document.getElementById('focusTimerWidget')?.classList.add('hidden');
@@ -1577,11 +1634,20 @@ function _playTimerChime() {
 function toggleFocusTimer() {
     const btn = document.getElementById('focusTimerToggleBtn');
     if (_focusInterval) {
+        _syncFocusFromClock();
         clearInterval(_focusInterval);
         _focusInterval = null;
+        _focusEndAt = null;
+        _postSwTimer({ type: 'CANCEL_TIMER' });
         if (btn) btn.textContent = 'Resume';
         return;
     }
+
+    if (_focusRemaining <= 0) {
+        _focusRemaining = 25 * 60;
+    }
+    _focusCompleted = false;
+    _focusEndAt = Date.now() + _focusRemaining * 1000;
 
     // Request browser notification permission on user gesture when starting timer
     if ('Notification' in window && Notification.permission === 'default') {
@@ -1590,36 +1656,21 @@ function toggleFocusTimer() {
         }).catch(() => {});
     }
 
+    // Also schedule inside Service Worker so it fires reliably even in background tabs
+    const label = document.getElementById('focusTimerLabel')?.textContent || 'Focus Timer';
+    const taskName = document.getElementById('focusTimerTask')?.textContent || '';
+    const body = taskName ? `${label} finished for: ${taskName}` : `${label} complete! Take a short break.`;
+    _postSwTimer({ type: 'SCHEDULE_TIMER', endAt: _focusEndAt, title: 'Tasky Focus Timer', body });
+
     if (btn) btn.textContent = 'Pause';
-    _focusInterval = setInterval(() => {
-        if (_focusRemaining <= 1) {
-            clearInterval(_focusInterval);
-            _focusInterval = null;
-            _focusRemaining = 0;
-            _updateFocusDisplay();
-            if (btn) btn.textContent = 'Start';
-
-            const label = document.getElementById('focusTimerLabel')?.textContent || 'Focus Timer';
-            const taskName = document.getElementById('focusTimerTask')?.textContent || '';
-            const body = taskName ? `${label} finished for: ${taskName}` : `${label} complete! Take a short break.`;
-
-            _playTimerChime();
-            showToast(body, 'success');
-            if (typeof _showSystemNotification === 'function') {
-                _showSystemNotification('Tasky Focus Timer', body);
-            }
-            const originalTitle = document.title;
-            document.title = '⏰ Timer Done! - Tasky';
-            setTimeout(() => { document.title = originalTitle; }, 6000);
-            return;
-        }
-        _focusRemaining -= 1;
-        _updateFocusDisplay();
-    }, 1000);
+    _focusInterval = setInterval(_syncFocusFromClock, 500);
 }
 
 function resetFocusTimer(minutes) {
     if (_focusInterval) { clearInterval(_focusInterval); _focusInterval = null; }
+    _focusEndAt = null;
+    _focusCompleted = false;
+    _postSwTimer({ type: 'CANCEL_TIMER' });
     _focusRemaining = (minutes || 25) * 60;
     const label = document.getElementById('focusTimerLabel');
     if (label) label.textContent = minutes === 5 ? 'Short Break' : 'Focus Timer';

@@ -1,10 +1,47 @@
-const CACHE_NAME = 'tasky-static-v2';
+const CACHE_NAME = 'tasky-static-v3';
 const STATIC_ASSETS = [
   '/static/css/style.css',
   '/static/js/script.js',
   '/static/manifest.json',
   '/static/icons/icon.svg',
 ];
+
+let _swTimerId = null;
+
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  if (data.type === 'SCHEDULE_TIMER') {
+    if (_swTimerId) clearTimeout(_swTimerId);
+    const delay = Math.max(0, (Number(data.endAt) || 0) - Date.now());
+    _swTimerId = setTimeout(() => {
+      _swTimerId = null;
+      self.registration.showNotification(data.title || 'Tasky Focus Timer', {
+        body: data.body || 'Session complete! Take a short break.',
+        icon: '/static/icons/icon.svg',
+        badge: '/static/icons/icon.svg',
+        tag: 'tasky-focus-timer',
+        renotify: true,
+      }).catch(() => {});
+    }, delay);
+  } else if (data.type === 'CANCEL_TIMER') {
+    if (_swTimerId) {
+      clearTimeout(_swTimerId);
+      _swTimerId = null;
+    }
+  }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) return client.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('/dashboard');
+    })
+  );
+});
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
