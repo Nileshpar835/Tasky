@@ -46,11 +46,16 @@
                                class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                 </div>
-                <div>
-                    <label for="createTags" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Tags <span class="font-normal text-slate-400">(comma-separated)</span></label>
-                    <input type="text" id="createTags" name="tags"
-                           class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                           placeholder="e.g., work, study, personal">
+                <div class="relative" id="createTagPicker" data-prefix="create">
+                    <label for="createTagInput" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Tags <span class="font-normal text-slate-400">(select or create)</span></label>
+                    <input type="hidden" id="createTags" name="tags" value="">
+                    <div id="createTagControl" class="min-h-[46px] w-full px-3 py-2 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 rounded-xl focus-within:ring-2 focus-within:ring-blue-500 flex flex-wrap items-center gap-1.5 cursor-text">
+                        <div id="createTagChips" class="flex flex-wrap items-center gap-1.5"></div>
+                        <input type="text" id="createTagInput" autocomplete="off"
+                               class="flex-1 min-w-[120px] bg-transparent border-0 outline-none text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 py-0.5"
+                               placeholder="Search or create tag...">
+                    </div>
+                    <div id="createTagDropdown" class="hidden absolute left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-20 py-1"></div>
                 </div>
             </form>
         </div>
@@ -103,11 +108,16 @@
                                class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                 </div>
-                <div>
-                    <label for="editTags" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Tags <span class="font-normal text-slate-400">(comma-separated)</span></label>
-                    <input type="text" id="editTags" name="tags"
-                           class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                           placeholder="e.g., work, study, personal">
+                <div class="relative" id="editTagPicker" data-prefix="edit">
+                    <label for="editTagInput" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Tags <span class="font-normal text-slate-400">(select or create)</span></label>
+                    <input type="hidden" id="editTags" name="tags" value="">
+                    <div id="editTagControl" class="min-h-[46px] w-full px-3 py-2 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 rounded-xl focus-within:ring-2 focus-within:ring-blue-500 flex flex-wrap items-center gap-1.5 cursor-text">
+                        <div id="editTagChips" class="flex flex-wrap items-center gap-1.5"></div>
+                        <input type="text" id="editTagInput" autocomplete="off"
+                               class="flex-1 min-w-[120px] bg-transparent border-0 outline-none text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 py-0.5"
+                               placeholder="Search or create tag...">
+                    </div>
+                    <div id="editTagDropdown" class="hidden absolute left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-20 py-1"></div>
                 </div>
             </form>
         </div>
@@ -125,7 +135,7 @@
         <p class="text-blue-100 text-sm sm:text-base">Press <kbd class="px-1.5 py-0.5 bg-white/20 rounded text-xs font-mono">N</kbd> for a new task or <kbd class="px-1.5 py-0.5 bg-white/20 rounded text-xs font-mono">/</kbd> to search</p>
     </div>
 
-    <div id="dashboardDynamic" class="space-y-6 transition-opacity duration-150">
+    <div id="dashboardDynamic" data-available-tags="{{ (stats.tags or [])|join(',') }}" class="space-y-6 transition-opacity duration-150">
     <!-- Statistics Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <a href="{{ url_for('dashboard', view='all', status='all') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 hover:shadow-md transition">

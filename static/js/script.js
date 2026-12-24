@@ -60,6 +60,7 @@ function closeCreateTaskModal() {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
     document.getElementById('createTaskForm')?.reset();
+    if (typeof setPickerTags === 'function') setPickerTags('create', []);
 }
 
 function openEditTaskModal() {
@@ -76,6 +77,7 @@ function closeEditTaskModal() {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
     document.getElementById('editTaskForm')?.reset();
+    if (typeof setPickerTags === 'function') setPickerTags('edit', []);
 }
 
 // Open edit modal safely from data-* attributes (prevents XSS / quote breakage)
@@ -107,6 +109,7 @@ function openEditModal(taskId, title, description, priority, deadline, tags) {
     if (priorityField) priorityField.value = priority || 'Medium';
     if (deadlineField) deadlineField.value = deadline || '';
     if (tagsField) tagsField.value = tags || '';
+    if (typeof setPickerTags === 'function') setPickerTags('edit', tags || '');
     openEditTaskModal();
 }
 
@@ -199,7 +202,9 @@ function addTagsToFilterBar(tags) {
     );
     tags.forEach(tag => {
         const lower = String(tag).trim().toLowerCase();
-        if (!lower || existing.has(lower)) return;
+        if (!lower) return;
+        if (typeof _availableTags !== 'undefined') _availableTags.add(lower);
+        if (existing.has(lower)) return;
         existing.add(lower);
         const link = document.createElement('a');
         link.href = `/dashboard?tag=${encodeURIComponent(lower)}`;
@@ -739,6 +744,201 @@ window.addEventListener('popstate', function() {
     if (document.getElementById('dashboardDynamic')) {
         loadDashboardAjax(window.location.href, false);
     }
+});
+
+// ============================================
+// TAG PICKER DROPDOWN (SELECT OR CREATE)
+// ============================================
+
+const MAX_TAGS_PER_TASK = 8;
+const MAX_TAG_LENGTH = 24;
+const _tagPickerState = {};
+let _availableTags = new Set();
+
+function _normalizeTag(raw) {
+    return String(raw || '').trim().toLowerCase().replace(/^#+/, '').slice(0, MAX_TAG_LENGTH);
+}
+
+function _loadAvailableTags() {
+    const region = document.getElementById('dashboardDynamic');
+    if (!region) return;
+    const raw = region.dataset.availableTags || '';
+    raw.split(',').forEach(t => {
+        const clean = _normalizeTag(t);
+        if (clean) _availableTags.add(clean);
+    });
+}
+
+function _syncPickerHiddenAndChips(prefix) {
+    const state = _tagPickerState[prefix];
+    const hidden = document.getElementById(`${prefix}Tags`);
+    const chips = document.getElementById(`${prefix}TagChips`);
+    if (!state || !hidden || !chips) return;
+
+    hidden.value = state.selected.join(', ');
+    chips.innerHTML = '';
+
+    state.selected.forEach(tag => {
+        const chip = document.createElement('span');
+        chip.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300';
+
+        const label = document.createElement('span');
+        label.textContent = `#${tag}`;
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'hover:text-blue-900 dark:hover:text-white leading-none';
+        removeBtn.setAttribute('aria-label', `Remove tag ${tag}`);
+        removeBtn.textContent = '×';
+        removeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.selected = state.selected.filter(t => t !== tag);
+            _syncPickerHiddenAndChips(prefix);
+            _renderTagDropdown(prefix);
+        });
+
+        chip.appendChild(label);
+        chip.appendChild(removeBtn);
+        chips.appendChild(chip);
+    });
+}
+
+function _addTagToPicker(prefix, rawTag) {
+    const state = _tagPickerState[prefix];
+    const input = document.getElementById(`${prefix}TagInput`);
+    if (!state) return;
+
+    const tag = _normalizeTag(rawTag);
+    if (!tag) return;
+
+    if (state.selected.length >= MAX_TAGS_PER_TASK) {
+        showToast(`Maximum ${MAX_TAGS_PER_TASK} tags per task`, 'warning');
+        return;
+    }
+
+    if (!state.selected.includes(tag)) {
+        state.selected.push(tag);
+        _availableTags.add(tag);
+    }
+
+    if (input) input.value = '';
+    _syncPickerHiddenAndChips(prefix);
+    _renderTagDropdown(prefix);
+}
+
+function _renderTagDropdown(prefix) {
+    const state = _tagPickerState[prefix];
+    const input = document.getElementById(`${prefix}TagInput`);
+    const dropdown = document.getElementById(`${prefix}TagDropdown`);
+    if (!state || !input || !dropdown) return;
+
+    const query = _normalizeTag(input.value);
+    const allTags = Array.from(_availableTags).sort();
+    const matches = allTags.filter(t => !state.selected.includes(t) && (!query || t.includes(query)));
+    const exactExists = query && (allTags.includes(query) || state.selected.includes(query));
+
+    dropdown.innerHTML = '';
+
+    matches.forEach(tag => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'w-full text-left px-3.5 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center justify-between';
+        option.innerHTML = `<span>#${escapeHtml(tag)}</span>`;
+        option.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            _addTagToPicker(prefix, tag);
+        });
+        dropdown.appendChild(option);
+    });
+
+    // If typed tag is not available, always show "+ Create tag" as the LAST option
+    if (query && !exactExists) {
+        const createBtn = document.createElement('button');
+        createBtn.type = 'button';
+        createBtn.className = `w-full text-left px-3.5 py-2 text-sm font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-700 flex items-center gap-2${matches.length ? ' border-t border-slate-100 dark:border-slate-700 mt-1 pt-2' : ''}`;
+        createBtn.innerHTML = `<span>+ Create tag</span><span class="px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-xs">#${escapeHtml(query)}</span>`;
+        createBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            _addTagToPicker(prefix, query);
+        });
+        dropdown.appendChild(createBtn);
+    } else if (!matches.length) {
+        const empty = document.createElement('div');
+        empty.className = 'px-3.5 py-2 text-xs text-slate-400';
+        empty.textContent = query ? 'Tag already added' : 'Type a name to create a tag';
+        dropdown.appendChild(empty);
+    }
+}
+
+function setPickerTags(prefix, tagsInput) {
+    const state = _tagPickerState[prefix];
+    if (!state) return;
+    const list = Array.isArray(tagsInput)
+        ? tagsInput
+        : String(tagsInput || '').split(',');
+    const seen = new Set();
+    state.selected = [];
+    list.forEach(item => {
+        const clean = _normalizeTag(item);
+        if (clean && !seen.has(clean) && state.selected.length < MAX_TAGS_PER_TASK) {
+            seen.add(clean);
+            state.selected.push(clean);
+            _availableTags.add(clean);
+        }
+    });
+    _syncPickerHiddenAndChips(prefix);
+    const input = document.getElementById(`${prefix}TagInput`);
+    if (input) input.value = '';
+}
+
+function initTagPicker(prefix) {
+    const control = document.getElementById(`${prefix}TagControl`);
+    const input = document.getElementById(`${prefix}TagInput`);
+    const dropdown = document.getElementById(`${prefix}TagDropdown`);
+    if (!control || !input || !dropdown) return;
+
+    _tagPickerState[prefix] = { selected: [] };
+
+    control.addEventListener('click', () => {
+        input.focus();
+        _renderTagDropdown(prefix);
+        dropdown.classList.remove('hidden');
+    });
+
+    input.addEventListener('focus', () => {
+        _renderTagDropdown(prefix);
+        dropdown.classList.remove('hidden');
+    });
+
+    input.addEventListener('input', () => {
+        _renderTagDropdown(prefix);
+        dropdown.classList.remove('hidden');
+    });
+
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ',') {
+            e.preventDefault();
+            if (input.value.trim()) _addTagToPicker(prefix, input.value);
+        } else if (e.key === 'Backspace' && !input.value && _tagPickerState[prefix].selected.length) {
+            _tagPickerState[prefix].selected.pop();
+            _syncPickerHiddenAndChips(prefix);
+            _renderTagDropdown(prefix);
+        } else if (e.key === 'Escape') {
+            dropdown.classList.add('hidden');
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest(`#${prefix}TagPicker`)) {
+            dropdown.classList.add('hidden');
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    _loadAvailableTags();
+    initTagPicker('create');
+    initTagPicker('edit');
 });
 
 // ============================================
