@@ -4,12 +4,12 @@
 
 {% block content %}
 <!-- Create Task Modal -->
-<div id="createTaskModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-        <div class="sticky top-0 bg-white border-b border-slate-200 px-6 py-4 rounded-t-2xl">
+<div id="createTaskModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-white dark:bg-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+        <div class="sticky top-0 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-6 py-4 rounded-t-2xl">
             <div class="flex items-center justify-between">
-                <h3 class="text-xl font-bold text-slate-800">Create New Task</h3>
-                <button onclick="closeCreateTaskModal()" class="text-slate-400 hover:text-slate-600">
+                <h3 class="text-xl font-bold text-slate-800 dark:text-slate-100">Create New Task</h3>
+                <button type="button" onclick="closeCreateTaskModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" aria-label="Close">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -17,51 +17,57 @@
             </div>
         </div>
         <div class="p-6">
-            <form id="createTaskForm" class="space-y-5">
+            <form id="createTaskForm" class="space-y-4">
                 <div>
-                    <label for="createTitle" class="block text-sm font-semibold text-slate-700 mb-2">Task Title <span class="text-red-500">*</span></label>
+                    <label for="createTitle" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Task Title <span class="text-red-500">*</span></label>
                     <input type="text" id="createTitle" name="title" required
-                           class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
                            placeholder="e.g., Complete project proposal">
                 </div>
                 <div>
-                    <label for="createDescription" class="block text-sm font-semibold text-slate-700 mb-2">Description</label>
-                    <textarea id="createDescription" name="description" rows="4"
-                              class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                    <label for="createDescription" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Description</label>
+                    <textarea id="createDescription" name="description" rows="3"
+                              class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
                               placeholder="Add more details..."></textarea>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label for="createPriority" class="block text-sm font-semibold text-slate-700 mb-2">Priority</label>
+                        <label for="createPriority" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Priority</label>
                         <select id="createPriority" name="priority"
-                                class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                             <option value="Low">Low</option>
                             <option value="Medium" selected>Medium</option>
                             <option value="High">High</option>
                         </select>
                     </div>
                     <div>
-                        <label for="createDeadline" class="block text-sm font-semibold text-slate-700 mb-2">Deadline</label>
+                        <label for="createDeadline" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Deadline</label>
                         <input type="date" id="createDeadline" name="deadline" min="{{ now.strftime('%Y-%m-%d') }}"
-                               class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                               class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
+                </div>
+                <div>
+                    <label for="createTags" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Tags <span class="font-normal text-slate-400">(comma-separated)</span></label>
+                    <input type="text" id="createTags" name="tags"
+                           class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="e.g., work, study, personal">
                 </div>
             </form>
         </div>
-        <div class="sticky bottom-0 bg-slate-50 border-t border-slate-200 px-6 py-4 rounded-b-2xl flex justify-end space-x-3">
-            <button onclick="closeCreateTaskModal()" class="px-5 py-2.5 text-slate-700 font-medium rounded-xl hover:bg-slate-200">Cancel</button>
-            <button onclick="submitCreateTask(event)" class="px-5 py-2.5 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 shadow-lg">Create Task</button>
+        <div class="sticky bottom-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 px-6 py-4 rounded-b-2xl flex justify-end space-x-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <button type="button" onclick="closeCreateTaskModal()" class="px-5 py-2.5 text-slate-700 dark:text-slate-200 font-medium rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700">Cancel</button>
+            <button type="button" onclick="submitCreateTask(event)" class="px-5 py-2.5 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 shadow-lg">Create Task</button>
         </div>
     </div>
 </div>
 
 <!-- Edit Task Modal -->
-<div id="editTaskModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-        <div class="sticky top-0 bg-white border-b border-slate-200 px-6 py-4 rounded-t-2xl">
+<div id="editTaskModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-white dark:bg-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+        <div class="sticky top-0 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-6 py-4 rounded-t-2xl">
             <div class="flex items-center justify-between">
-                <h3 class="text-xl font-bold text-slate-800">Edit Task</h3>
-                <button onclick="closeEditTaskModal()" class="text-slate-400 hover:text-slate-600">
+                <h3 class="text-xl font-bold text-slate-800 dark:text-slate-100">Edit Task</h3>
+                <button type="button" onclick="closeEditTaskModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" aria-label="Close">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -69,114 +75,145 @@
             </div>
         </div>
         <div class="p-6">
-            <form id="editTaskForm" class="space-y-5">
+            <form id="editTaskForm" class="space-y-4">
                 <input type="hidden" id="editTaskId" name="task_id">
                 <div>
-                    <label for="editTitle" class="block text-sm font-semibold text-slate-700 mb-2">Task Title <span class="text-red-500">*</span></label>
+                    <label for="editTitle" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Task Title <span class="text-red-500">*</span></label>
                     <input type="text" id="editTitle" name="title" required
-                           class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                           class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                 </div>
                 <div>
-                    <label for="editDescription" class="block text-sm font-semibold text-slate-700 mb-2">Description</label>
-                    <textarea id="editDescription" name="description" rows="4"
-                              class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"></textarea>
+                    <label for="editDescription" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Description</label>
+                    <textarea id="editDescription" name="description" rows="3"
+                              class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"></textarea>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label for="editPriority" class="block text-sm font-semibold text-slate-700 mb-2">Priority</label>
+                        <label for="editPriority" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Priority</label>
                         <select id="editPriority" name="priority"
-                                class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                             <option value="Low">Low</option>
                             <option value="Medium">Medium</option>
                             <option value="High">High</option>
                         </select>
                     </div>
                     <div>
-                        <label for="editDeadline" class="block text-sm font-semibold text-slate-700 mb-2">Deadline</label>
+                        <label for="editDeadline" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Deadline</label>
                         <input type="date" id="editDeadline" name="deadline"
-                               class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                               class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
+                </div>
+                <div>
+                    <label for="editTags" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Tags <span class="font-normal text-slate-400">(comma-separated)</span></label>
+                    <input type="text" id="editTags" name="tags"
+                           class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="e.g., work, study, personal">
                 </div>
             </form>
         </div>
-        <div class="sticky bottom-0 bg-slate-50 border-t border-slate-200 px-6 py-4 rounded-b-2xl flex justify-end space-x-3">
-            <button onclick="closeEditTaskModal()" class="px-5 py-2.5 text-slate-700 font-medium rounded-xl hover:bg-slate-200">Cancel</button>
-            <button onclick="submitEditTask(event)" class="px-5 py-2.5 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 shadow-lg">Update Task</button>
+        <div class="sticky bottom-0 bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 px-6 py-4 rounded-b-2xl flex justify-end space-x-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <button type="button" onclick="closeEditTaskModal()" class="px-5 py-2.5 text-slate-700 dark:text-slate-200 font-medium rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700">Cancel</button>
+            <button type="button" onclick="submitEditTask(event)" class="px-5 py-2.5 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 shadow-lg">Update Task</button>
         </div>
     </div>
 </div>
 
-<div class="space-y-6">
+<div class="space-y-6 pb-16 sm:pb-0">
     <!-- Welcome Section -->
-    <div class="bg-gradient-to-r from-blue-600 to-blue-700 rounded-2xl shadow-xl p-8 text-white">
-        <h1 class="text-3xl font-bold mb-2">Welcome back, {{ current_user.name }}! 👋</h1>
-        <p class="text-blue-100">Here's an overview of your tasks</p>
+    <div class="bg-gradient-to-r from-blue-600 to-blue-700 rounded-2xl shadow-xl p-6 sm:p-8 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl sm:text-3xl font-bold mb-1">Welcome back, {{ current_user.name }}!</h1>
+            <p class="text-blue-100 text-sm sm:text-base">Press <kbd class="px-1.5 py-0.5 bg-white/20 rounded text-xs font-mono">N</kbd> for a new task or <kbd class="px-1.5 py-0.5 bg-white/20 rounded text-xs font-mono">/</kbd> to search</p>
+        </div>
+        <a href="{{ url_for('export_tasks_csv') }}"
+           class="inline-flex items-center justify-center space-x-2 px-4 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-xl font-medium text-sm border border-white/20 whitespace-nowrap">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
+            </svg>
+            <span>Export CSV</span>
+        </a>
     </div>
-    
+
     <!-- Statistics Cards -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <a href="{{ url_for('dashboard', view='all', status='all') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 hover:shadow-md transition">
             <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-sm font-medium text-slate-600 mb-1">Total Tasks</p>
-                    <p class="text-3xl font-bold text-slate-800">{{ stats.total }}</p>
+                    <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Total Tasks</p>
+                    <p class="text-2xl sm:text-3xl font-bold text-slate-800 dark:text-slate-100">{{ stats.total }}</p>
                 </div>
-                <div class="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
-                    <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 dark:bg-blue-900/40 rounded-xl flex items-center justify-center">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
                     </svg>
                 </div>
             </div>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition">
+        </a>
+        <a href="{{ url_for('dashboard', status='completed') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 hover:shadow-md transition">
             <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-sm font-medium text-slate-600 mb-1">Completed</p>
-                    <p class="text-3xl font-bold text-green-600">{{ stats.completed }}</p>
+                    <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Completed</p>
+                    <p class="text-2xl sm:text-3xl font-bold text-green-600 dark:text-green-400">{{ stats.completed }}</p>
                 </div>
-                <div class="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
-                    <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-green-100 dark:bg-green-900/40 rounded-xl flex items-center justify-center">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
                 </div>
             </div>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition">
+        </a>
+        <a href="{{ url_for('dashboard', status='pending') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 hover:shadow-md transition">
             <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-sm font-medium text-slate-600 mb-1">Pending</p>
-                    <p class="text-3xl font-bold text-yellow-600">{{ stats.pending }}</p>
+                    <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Pending</p>
+                    <p class="text-2xl sm:text-3xl font-bold text-yellow-600 dark:text-yellow-400">{{ stats.pending }}</p>
                 </div>
-                <div class="w-12 h-12 bg-yellow-100 rounded-xl flex items-center justify-center">
-                    <svg class="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-yellow-100 dark:bg-yellow-900/40 rounded-xl flex items-center justify-center">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6 text-yellow-600 dark:text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
                 </div>
             </div>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition">
+        </a>
+        <a href="{{ url_for('dashboard', view='overdue') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 hover:shadow-md transition">
             <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-sm font-medium text-slate-600 mb-1">High Priority</p>
-                    <p class="text-3xl font-bold text-red-600">{{ stats.high_priority }}</p>
+                    <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Overdue</p>
+                    <p class="text-2xl sm:text-3xl font-bold text-red-600 dark:text-red-400">{{ stats.overdue }}</p>
                 </div>
-                <div class="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
-                    <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-red-100 dark:bg-red-900/40 rounded-xl flex items-center justify-center">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
                     </svg>
                 </div>
             </div>
-        </div>
+        </a>
     </div>
 
-    <!-- Filters & Search -->
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+    <!-- Smart Views -->
+    <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        {% for v_key, v_label in [('all', 'All Tasks'), ('today', 'Today'), ('upcoming', 'Upcoming 7d'), ('overdue', 'Overdue')] %}
+            <a href="{{ url_for('dashboard', view=v_key, priority=priority_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+               class="px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap border transition
+               {% if view_filter == v_key %}bg-blue-600 text-white border-blue-600 shadow-sm{% else %}bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %}">
+                {{ v_label }}
+            </a>
+        {% endfor %}
+    </div>
+
+    <!-- Filters, Search & Sort -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-4 sm:p-6 space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div class="flex-1 max-w-md">
                 <form method="GET" action="{{ url_for('dashboard') }}" class="relative">
-                    <input type="search" name="search" value="{{ search_query }}"
-                           class="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                           placeholder="Search tasks...">
+                    <input type="hidden" name="status" value="{{ status_filter }}">
+                    <input type="hidden" name="priority" value="{{ priority_filter }}">
+                    <input type="hidden" name="view" value="{{ view_filter }}">
+                    <input type="hidden" name="tag" value="{{ tag_filter }}">
+                    <input type="hidden" name="sort" value="{{ sort_by }}">
+                    <input id="dashboardSearch" type="search" name="search" value="{{ search_query }}"
+                           class="w-full pl-10 pr-4 py-2.5 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="Search tasks or tags... (/)">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -185,63 +222,97 @@
                 </form>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-                <div class="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
-                    <a href="{{ url_for('dashboard', status='all', priority=priority_filter, search=search_query) }}" 
-                       class="px-4 py-2 rounded-lg text-sm font-medium transition {% if status_filter == 'all' %}bg-white text-blue-600 shadow-sm{% else %}text-slate-600{% endif %}">All</a>
-                    <a href="{{ url_for('dashboard', status='pending', priority=priority_filter, search=search_query) }}" 
-                       class="px-4 py-2 rounded-lg text-sm font-medium transition {% if status_filter == 'pending' %}bg-white text-blue-600 shadow-sm{% else %}text-slate-600{% endif %}">Pending</a>
-                    <a href="{{ url_for('dashboard', status='completed', priority=priority_filter, search=search_query) }}" 
-                       class="px-4 py-2 rounded-lg text-sm font-medium transition {% if status_filter == 'completed' %}bg-white text-blue-600 shadow-sm{% else %}text-slate-600{% endif %}">Completed</a>
+                <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-700 rounded-xl p-1">
+                    <a href="{{ url_for('dashboard', status='all', priority=priority_filter, view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if status_filter == 'all' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">All</a>
+                    <a href="{{ url_for('dashboard', status='pending', priority=priority_filter, view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if status_filter == 'pending' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Pending</a>
+                    <a href="{{ url_for('dashboard', status='completed', priority=priority_filter, view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if status_filter == 'completed' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Done</a>
                 </div>
-                <div class="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
-                    <a href="{{ url_for('dashboard', status=status_filter, priority='all', search=search_query) }}" 
-                       class="px-3 py-2 rounded-lg text-sm font-medium {% if priority_filter == 'all' %}bg-white text-blue-600 shadow-sm{% else %}text-slate-600{% endif %}">All</a>
-                    <a href="{{ url_for('dashboard', status=status_filter, priority='high', search=search_query) }}" 
-                       class="px-3 py-2 rounded-lg text-sm font-medium {% if priority_filter == 'high' %}bg-white text-red-600 shadow-sm{% else %}text-slate-600{% endif %}">High</a>
-                    <a href="{{ url_for('dashboard', status=status_filter, priority='medium', search=search_query) }}" 
-                       class="px-3 py-2 rounded-lg text-sm font-medium {% if priority_filter == 'medium' %}bg-white text-yellow-600 shadow-sm{% else %}text-slate-600{% endif %}">Medium</a>
-                    <a href="{{ url_for('dashboard', status=status_filter, priority='low', search=search_query) }}" 
-                       class="px-3 py-2 rounded-lg text-sm font-medium {% if priority_filter == 'low' %}bg-white text-slate-600 shadow-sm{% else %}text-slate-600{% endif %}">Low</a>
+                <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-700 rounded-xl p-1">
+                    <a href="{{ url_for('dashboard', status=status_filter, priority='all', view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if priority_filter == 'all' %}bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">All</a>
+                    <a href="{{ url_for('dashboard', status=status_filter, priority='high', view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if priority_filter == 'high' %}bg-white dark:bg-slate-800 text-red-600 dark:text-red-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">High</a>
+                    <a href="{{ url_for('dashboard', status=status_filter, priority='medium', view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if priority_filter == 'medium' %}bg-white dark:bg-slate-800 text-yellow-600 dark:text-yellow-400 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Med</a>
+                    <a href="{{ url_for('dashboard', status=status_filter, priority='low', view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+                       class="px-3 py-1.5 rounded-lg text-sm font-medium {% if priority_filter == 'low' %}bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Low</a>
                 </div>
+                <select aria-label="Sort tasks" onchange="window.location.href=this.value"
+                        class="px-3 py-2 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl text-sm font-medium">
+                    <option value="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort='newest', search=search_query) }}" {% if sort_by == 'newest' %}selected{% endif %}>Sort: Newest</option>
+                    <option value="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort='deadline', search=search_query) }}" {% if sort_by == 'deadline' %}selected{% endif %}>Sort: Deadline</option>
+                    <option value="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort='priority', search=search_query) }}" {% if sort_by == 'priority' %}selected{% endif %}>Sort: Priority</option>
+                </select>
             </div>
         </div>
+
+        {% if stats.tags %}
+        <div class="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100 dark:border-slate-700">
+            <span class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tags:</span>
+            <a href="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag='', sort=sort_by, search=search_query) }}"
+               class="px-2.5 py-1 rounded-full text-xs font-medium {% if not tag_filter %}bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300{% else %}bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300{% endif %}">All</a>
+            {% for t in stats.tags %}
+                <a href="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag=t, sort=sort_by, search=search_query) }}"
+                   class="px-2.5 py-1 rounded-full text-xs font-medium {% if tag_filter == t %}bg-blue-600 text-white{% else %}bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600{% endif %}">#{{ t }}</a>
+            {% endfor %}
+        </div>
+        {% endif %}
     </div>
-    
+
+    <!-- Bulk Action Bar (hidden until tasks are selected) -->
+    <div id="bulkActionBar" class="hidden sticky top-16 z-10 bg-slate-900 dark:bg-blue-950 text-white rounded-xl px-4 py-3 shadow-lg flex items-center justify-between flex-wrap gap-3">
+        <span class="text-sm font-medium"><span id="bulkSelectedCount">0</span> task(s) selected</span>
+        <div class="flex items-center gap-2">
+            <button type="button" onclick="applyBulkAction('complete')" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 rounded-lg text-xs font-semibold">Mark Done</button>
+            <button type="button" onclick="applyBulkAction('pending')" class="px-3 py-1.5 bg-yellow-500 hover:bg-yellow-600 rounded-lg text-xs font-semibold">Mark Pending</button>
+            <button type="button" onclick="applyBulkAction('delete')" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 rounded-lg text-xs font-semibold">Delete</button>
+            <button type="button" onclick="clearBulkSelection()" class="px-3 py-1.5 bg-white/15 hover:bg-white/25 rounded-lg text-xs font-semibold">Clear</button>
+        </div>
+    </div>
+
     <!-- Tasks List -->
     {% if tasks %}
         {% set today = now.date() %}
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {% for task in tasks %}
-                <div data-task-id="{{ task._id }}" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition {% if task.completed %}opacity-75{% endif %}">
+                <div data-task-id="{{ task._id }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 hover:shadow-md transition {% if task.completed %}opacity-75{% endif %}">
                     <div class="flex items-start justify-between mb-3">
-                        <span class="px-3 py-1 rounded-lg text-xs font-semibold
-                            {% if task.priority == 'High' %}bg-red-100 text-red-700
-                            {% elif task.priority == 'Medium' %}bg-yellow-100 text-yellow-700
-                            {% else %}bg-slate-100 text-slate-700{% endif %}">{{ task.priority }}</span>
+                        <div class="flex items-center gap-2.5">
+                            <input type="checkbox" class="task-select h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                   value="{{ task._id }}" onchange="updateBulkSelection()" aria-label="Select task">
+                            <span class="px-3 py-1 rounded-lg text-xs font-semibold
+                                {% if task.priority == 'High' %}bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300
+                                {% elif task.priority == 'Medium' %}bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300
+                                {% else %}bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300{% endif %}">{{ task.priority }}</span>
+                        </div>
                         <div class="relative">
-                            <button type="button" onclick="toggleDropdown('{{ task._id }}')" class="p-1 rounded-lg hover:bg-slate-100" aria-label="Task options">
+                            <button type="button" onclick="toggleDropdown('{{ task._id }}')" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Task options">
                                 <svg class="w-5 h-5 text-slate-400" fill="currentColor" viewBox="0 0 20 20">
                                     <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"/>
                                 </svg>
                             </button>
-                            <div id="dropdown-{{ task._id }}" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-2 z-10">
+                            <div id="dropdown-{{ task._id }}" class="hidden absolute right-0 mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 py-2 z-10">
                                 <button type="button"
                                         data-task-id="{{ task._id }}"
                                         data-task-title="{{ task.title }}"
                                         data-task-description="{{ task.description or '' }}"
                                         data-task-priority="{{ task.priority }}"
                                         data-task-deadline="{% if task.deadline %}{{ task.deadline.strftime('%Y-%m-%d') }}{% endif %}"
+                                        data-task-tags="{{ (task.tags or [])|join(', ') }}"
                                         onclick="openEditModalFromButton(this)"
-                                        class="w-full flex items-center space-x-2 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                                        class="w-full flex items-center space-x-2 px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                     </svg>
                                     <span>Edit</span>
                                 </button>
                                 <form method="POST" action="{{ url_for('delete_task', task_id=task._id) }}"
-                                      onsubmit="return confirm('Are you sure?');">
+                                      onsubmit="return confirm('Delete this task?');">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <button type="submit" class="flex items-center space-x-2 w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50">
+                                    <button type="submit" class="flex items-center space-x-2 w-full px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                                         </svg>
@@ -251,27 +322,35 @@
                             </div>
                         </div>
                     </div>
-                    <div class="mb-4">
-                        <h3 class="text-lg font-semibold text-slate-800 mb-2 {% if task.completed %}line-through text-slate-500{% endif %}">{{ task.title }}</h3>
+                    <div class="mb-3">
+                        <h3 class="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-1.5 {% if task.completed %}line-through text-slate-500 dark:text-slate-400{% endif %}">{{ task.title }}</h3>
                         {% if task.description %}
-                        <p class="text-sm text-slate-600 line-clamp-2">{{ task.description }}</p>
+                        <p class="text-sm text-slate-600 dark:text-slate-300 line-clamp-2">{{ task.description }}</p>
                         {% endif %}
                     </div>
+                    {% if task.tags %}
+                    <div class="flex flex-wrap gap-1.5 mb-3">
+                        {% for t in task.tags %}
+                        <a href="{{ url_for('dashboard', tag=t, view=view_filter, sort=sort_by) }}"
+                           class="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">#{{ t }}</a>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                     {% if task.deadline %}
-                    <div class="flex items-center space-x-2 text-sm mb-4 {% if not task.completed and task.deadline.date() < today %}text-red-600{% else %}text-slate-500{% endif %}">
+                    <div class="flex items-center space-x-2 text-sm mb-4 {% if not task.completed and task.deadline.date() < today %}text-red-600 dark:text-red-400{% else %}text-slate-500 dark:text-slate-400{% endif %}">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                         </svg>
                         <span>{{ task.deadline.strftime('%b %d, %Y') }}</span>
                         {% if not task.completed and task.deadline.date() < today %}
-                        <span class="px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-semibold">Overdue</span>
+                        <span class="px-2 py-0.5 bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 rounded-full text-xs font-semibold">Overdue</span>
                         {% endif %}
                     </div>
                     {% endif %}
                     <div class="flex items-center space-x-2">
                         {% if task.completed %}
                         <button type="button" onclick="toggleTask('{{ task._id }}')"
-                                class="flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200">
+                                class="flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-xl hover:bg-slate-200 dark:hover:bg-slate-600">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                             </svg>
@@ -290,41 +369,41 @@
                 </div>
             {% endfor %}
         </div>
-        
+
         <!-- Pagination -->
         {% if pagination.total_pages > 1 %}
-        <div class="flex items-center justify-center space-x-2 mt-6">
-            <a href="{{ url_for('dashboard', page=pagination.page-1, status=status_filter, priority=priority_filter, search=search_query) }}" 
-               class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 {% if pagination.page == 1 %}opacity-50 pointer-events-none{% endif %}">
+        <div class="flex items-center justify-center space-x-2 mt-6 flex-wrap gap-y-2">
+            <a href="{{ url_for('dashboard', page=pagination.page-1, status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+               class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 {% if pagination.page == 1 %}opacity-50 pointer-events-none{% endif %}">
                 Previous
             </a>
             {% for page_num in range(1, pagination.total_pages + 1) %}
                 {% if page_num <= 3 or page_num > pagination.total_pages - 3 or (page_num >= pagination.page - 1 and page_num <= pagination.page + 1) %}
-                    <a href="{{ url_for('dashboard', page=page_num, status=status_filter, priority=priority_filter, search=search_query) }}" 
-                       class="px-4 py-2 rounded-xl font-medium {% if page_num == pagination.page %}bg-blue-600 text-white{% else %}border border-slate-300 text-slate-700 hover:bg-slate-50{% endif %}">
+                    <a href="{{ url_for('dashboard', page=page_num, status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+                       class="px-4 py-2 rounded-xl font-medium {% if page_num == pagination.page %}bg-blue-600 text-white{% else %}border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %}">
                         {{ page_num }}
                     </a>
                 {% elif page_num == 4 or page_num == pagination.total_pages - 3 %}
                     <span class="text-slate-400">...</span>
                 {% endif %}
             {% endfor %}
-            <a href="{{ url_for('dashboard', page=pagination.page+1, status=status_filter, priority=priority_filter, search=search_query) }}" 
-               class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 {% if pagination.page == pagination.total_pages %}opacity-50 pointer-events-none{% endif %}">
+            <a href="{{ url_for('dashboard', page=pagination.page+1, status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
+               class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 {% if pagination.page == pagination.total_pages %}opacity-50 pointer-events-none{% endif %}">
                 Next
             </a>
         </div>
         {% endif %}
     {% else %}
         <!-- Empty State -->
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-12 text-center">
-            <div class="w-20 h-20 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-12 text-center">
+            <div class="w-20 h-20 bg-slate-100 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-4">
                 <svg class="w-10 h-10 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/>
                 </svg>
             </div>
-            <h3 class="text-2xl font-bold text-slate-800 mb-2">No tasks yet</h3>
-            <p class="text-slate-600 mb-6">Start by creating your first task</p>
-            <button onclick="openCreateTaskModal()" 
+            <h3 class="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-2">No tasks found</h3>
+            <p class="text-slate-600 dark:text-slate-400 mb-6">Try adjusting your filters or create a new task</p>
+            <button type="button" onclick="openCreateTaskModal()"
                     class="inline-flex items-center space-x-2 px-6 py-3 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 shadow-lg">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>

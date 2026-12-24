@@ -3,7 +3,7 @@ Database connection and utility functions for MongoDB Atlas
 """
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -30,6 +30,15 @@ def _parse_object_id(value):
 def _utc_now():
     """Return current timezone-aware UTC datetime."""
     return datetime.now(timezone.utc)
+
+
+def _today_utc_bounds():
+    """Return (start_of_today, start_of_tomorrow, start_of_day_plus_8) in UTC."""
+    now = _utc_now()
+    today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
+    tomorrow_start = today_start + timedelta(days=1)
+    week_end = today_start + timedelta(days=8)
+    return today_start, tomorrow_start, week_end
 
 
 class Database:
@@ -77,7 +86,7 @@ class Database:
             raise
 
     def _create_indexes(self):
-        """Create indexes covering common filter + sort queries."""
+        """Create indexes covering common filter, sort, tag, and deadline queries."""
         try:
             # Unique index on email field
             self._db.users.create_index('email', unique=True)
@@ -86,6 +95,9 @@ class Database:
             self._db.tasks.create_index([('user_id', 1), ('created_at', -1)])
             self._db.tasks.create_index([('user_id', 1), ('completed', 1), ('created_at', -1)])
             self._db.tasks.create_index([('user_id', 1), ('priority', 1), ('created_at', -1)])
+            self._db.tasks.create_index([('user_id', 1), ('deadline', 1)])
+            self._db.tasks.create_index([('user_id', 1), ('tags', 1)])
+            self._db.tasks.create_index([('title', 'text'), ('description', 'text')])
 
             # Password reset token indexes (with TTL expiry)
             self._db.password_resets.create_index('token', unique=True)
@@ -189,7 +201,7 @@ class TaskModel:
     """Task model operations"""
 
     @staticmethod
-    def create_task(user_id, title, description, priority, deadline, return_doc=False):
+    def create_task(user_id, title, description, priority, deadline, tags=None, return_doc=False):
         """Create a new task. Set return_doc=True to avoid a follow-up find_by_id."""
         oid = _parse_object_id(user_id)
         if oid is None:
@@ -202,6 +214,7 @@ class TaskModel:
             'description': description,
             'priority': priority,
             'deadline': deadline,
+            'tags': list(tags) if tags else [],
             'completed': False,
             'created_at': now,
             'updated_at': now
@@ -222,8 +235,8 @@ class TaskModel:
         return get_db().tasks.find_one({'_id': oid})
 
     @staticmethod
-    def find_by_user(user_id, filters=None, page=1, per_page=10):
-        """Find tasks for a user with filters and pagination in a single aggregation round-trip."""
+    def find_by_user(user_id, filters=None, page=1, per_page=12, sort_by='newest'):
+        """Find tasks for a user with filters, smart views, sorting, and pagination in 1 round-trip."""
         try:
             page = max(1, int(page))
         except (TypeError, ValueError):
@@ -232,7 +245,7 @@ class TaskModel:
         try:
             per_page = max(1, min(100, int(per_page)))
         except (TypeError, ValueError):
-            per_page = 10
+            per_page = 12
 
         oid = _parse_object_id(user_id)
         if oid is None:
@@ -245,31 +258,73 @@ class TaskModel:
             }
 
         query = {'user_id': oid}
+        today_start, tomorrow_start, week_end = _today_utc_bounds()
 
         if filters:
             if 'completed' in filters:
                 query['completed'] = filters['completed']
             if 'priority' in filters:
                 query['priority'] = filters['priority']
+            if filters.get('tag'):
+                query['tags'] = filters['tag']
+            if filters.get('view') == 'today':
+                query['deadline'] = {'$gte': today_start, '$lt': tomorrow_start}
+            elif filters.get('view') == 'upcoming':
+                query['completed'] = False
+                query['deadline'] = {'$gte': today_start, '$lt': week_end}
+            elif filters.get('view') == 'overdue':
+                query['completed'] = False
+                query['deadline'] = {'$lt': today_start}
             if filters.get('search'):
                 escaped_search = re.escape(str(filters['search']))
                 query['$or'] = [
                     {'title': {'$regex': escaped_search, '$options': 'i'}},
-                    {'description': {'$regex': escaped_search, '$options': 'i'}}
+                    {'description': {'$regex': escaped_search, '$options': 'i'}},
+                    {'tags': {'$regex': escaped_search, '$options': 'i'}}
                 ]
 
         skip = (page - 1) * per_page
 
-        pipeline = [
-            {'$match': query},
-            {'$sort': {'created_at': -1}},
-            {
-                '$facet': {
-                    'tasks': [{'$skip': skip}, {'$limit': per_page}],
-                    'total_count': [{'$count': 'count'}]
-                }
+        pipeline = [{'$match': query}]
+
+        if sort_by == 'deadline':
+            pipeline.extend([
+                {
+                    '$addFields': {
+                        '_has_deadline': {'$cond': [{'$ifNull': ['$deadline', False]}, 0, 1]}
+                    }
+                },
+                {'$sort': {'_has_deadline': 1, 'deadline': 1, 'created_at': -1}},
+                {'$project': {'_has_deadline': 0}},
+            ])
+        elif sort_by == 'priority':
+            pipeline.extend([
+                {
+                    '$addFields': {
+                        '_priority_rank': {
+                            '$switch': {
+                                'branches': [
+                                    {'case': {'$eq': ['$priority', 'High']}, 'then': 0},
+                                    {'case': {'$eq': ['$priority', 'Medium']}, 'then': 1},
+                                    {'case': {'$eq': ['$priority', 'Low']}, 'then': 2},
+                                ],
+                                'default': 3
+                            }
+                        }
+                    }
+                },
+                {'$sort': {'_priority_rank': 1, 'created_at': -1}},
+                {'$project': {'_priority_rank': 0}},
+            ])
+        else:
+            pipeline.append({'$sort': {'created_at': -1}})
+
+        pipeline.append({
+            '$facet': {
+                'tasks': [{'$skip': skip}, {'$limit': per_page}],
+                'total_count': [{'$count': 'count'}]
             }
-        ]
+        })
 
         result = next(get_db().tasks.aggregate(pipeline), {})
         tasks = result.get('tasks', [])
@@ -283,6 +338,39 @@ class TaskModel:
             'per_page': per_page,
             'total_pages': (total_count + per_page - 1) // per_page
         }
+
+    @staticmethod
+    def export_by_user(user_id):
+        """Fetch all tasks for CSV export."""
+        oid = _parse_object_id(user_id)
+        if oid is None:
+            return []
+        return list(get_db().tasks.find({'user_id': oid}).sort('created_at', -1))
+
+    @staticmethod
+    def bulk_action(user_id, task_ids, action):
+        """Apply bulk complete/pending/delete scoped strictly to user_id."""
+        oid = _parse_object_id(user_id)
+        if oid is None or not task_ids:
+            return 0
+
+        valid_ids = [tid for tid in (_parse_object_id(x) for x in task_ids) if tid is not None]
+        if not valid_ids:
+            return 0
+
+        selector = {'user_id': oid, '_id': {'$in': valid_ids}}
+        collection = get_db().tasks
+
+        if action == 'complete':
+            res = collection.update_many(selector, {'$set': {'completed': True, 'updated_at': _utc_now()}})
+            return res.modified_count
+        if action == 'pending':
+            res = collection.update_many(selector, {'$set': {'completed': False, 'updated_at': _utc_now()}})
+            return res.modified_count
+        if action == 'delete':
+            res = collection.delete_many(selector)
+            return res.deleted_count
+        return 0
 
     @staticmethod
     def update_task(task_id, update_data, return_doc=False):
@@ -317,7 +405,7 @@ class TaskModel:
 
     @staticmethod
     def toggle_complete(task_id, current_completed=None, return_doc=False):
-        """Toggle task completion status in a single atomic update when current_completed is known."""
+        """Toggle task completion status in a single atomic update."""
         oid = _parse_object_id(task_id)
         if oid is None:
             return None
@@ -336,7 +424,6 @@ class TaskModel:
                 {'$set': {'completed': new_status, 'updated_at': _utc_now()}}
             )
 
-        # Atomic pipeline toggle (1 round-trip even without knowing current status)
         if return_doc:
             return collection.find_one_and_update(
                 {'_id': oid},
@@ -357,70 +444,104 @@ class TaskModel:
 
     @staticmethod
     def get_statistics(user_id):
-        """Get all task statistics in a SINGLE MongoDB aggregation (replaces 6 count queries)."""
+        """Get all task statistics + overdue count + distinct tags in a SINGLE aggregation."""
         empty_stats = {
             'total': 0,
             'completed': 0,
             'pending': 0,
+            'overdue': 0,
             'high_priority': 0,
             'medium_priority': 0,
-            'low_priority': 0
+            'low_priority': 0,
+            'tags': [],
         }
 
         oid = _parse_object_id(user_id)
         if oid is None:
             return empty_stats
 
+        today_start, _, _ = _today_utc_bounds()
+
         pipeline = [
             {'$match': {'user_id': oid}},
             {
-                '$group': {
-                    '_id': None,
-                    'total': {'$sum': 1},
-                    'completed': {'$sum': {'$cond': [{'$eq': ['$completed', True]}, 1, 0]}},
-                    'pending': {'$sum': {'$cond': [{'$eq': ['$completed', False]}, 1, 0]}},
-                    'high_priority': {
-                        '$sum': {
-                            '$cond': [
-                                {'$and': [{'$eq': ['$priority', 'High']}, {'$eq': ['$completed', False]}]},
-                                1,
-                                0
-                            ]
+                '$facet': {
+                    'counts': [
+                        {
+                            '$group': {
+                                '_id': None,
+                                'total': {'$sum': 1},
+                                'completed': {'$sum': {'$cond': [{'$eq': ['$completed', True]}, 1, 0]}},
+                                'pending': {'$sum': {'$cond': [{'$eq': ['$completed', False]}, 1, 0]}},
+                                'overdue': {
+                                    '$sum': {
+                                        '$cond': [
+                                            {
+                                                '$and': [
+                                                    {'$eq': ['$completed', False]},
+                                                    {'$ne': ['$deadline', None]},
+                                                    {'$lt': ['$deadline', today_start]},
+                                                ]
+                                            },
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                },
+                                'high_priority': {
+                                    '$sum': {
+                                        '$cond': [
+                                            {'$and': [{'$eq': ['$priority', 'High']}, {'$eq': ['$completed', False]}]},
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                },
+                                'medium_priority': {
+                                    '$sum': {
+                                        '$cond': [
+                                            {'$and': [{'$eq': ['$priority', 'Medium']}, {'$eq': ['$completed', False]}]},
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                },
+                                'low_priority': {
+                                    '$sum': {
+                                        '$cond': [
+                                            {'$and': [{'$eq': ['$priority', 'Low']}, {'$eq': ['$completed', False]}]},
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                },
+                            }
                         }
-                    },
-                    'medium_priority': {
-                        '$sum': {
-                            '$cond': [
-                                {'$and': [{'$eq': ['$priority', 'Medium']}, {'$eq': ['$completed', False]}]},
-                                1,
-                                0
-                            ]
-                        }
-                    },
-                    'low_priority': {
-                        '$sum': {
-                            '$cond': [
-                                {'$and': [{'$eq': ['$priority', 'Low']}, {'$eq': ['$completed', False]}]},
-                                1,
-                                0
-                            ]
-                        }
-                    },
+                    ],
+                    'tags': [
+                        {'$unwind': '$tags'},
+                        {'$group': {'_id': '$tags'}},
+                        {'$sort': {'_id': 1}},
+                        {'$limit': 25},
+                    ],
                 }
             }
         ]
 
-        doc = next(get_db().tasks.aggregate(pipeline), None)
-        if not doc:
-            return empty_stats
+        result = next(get_db().tasks.aggregate(pipeline), {})
+        counts_list = result.get('counts', [])
+        counts = counts_list[0] if counts_list else {}
+        tags = [doc['_id'] for doc in result.get('tags', []) if doc.get('_id')]
 
         return {
-            'total': doc.get('total', 0),
-            'completed': doc.get('completed', 0),
-            'pending': doc.get('pending', 0),
-            'high_priority': doc.get('high_priority', 0),
-            'medium_priority': doc.get('medium_priority', 0),
-            'low_priority': doc.get('low_priority', 0),
+            'total': counts.get('total', 0),
+            'completed': counts.get('completed', 0),
+            'pending': counts.get('pending', 0),
+            'overdue': counts.get('overdue', 0),
+            'high_priority': counts.get('high_priority', 0),
+            'medium_priority': counts.get('medium_priority', 0),
+            'low_priority': counts.get('low_priority', 0),
+            'tags': tags,
         }
 
 

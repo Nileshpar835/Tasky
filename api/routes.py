@@ -16,7 +16,35 @@ from utils.db import TaskModel, UserModel
 api_bp = Blueprint('api', __name__)
 
 VALID_PRIORITIES = {'Low', 'Medium', 'High'}
+VALID_SORTS = {'newest', 'deadline', 'priority'}
+VALID_VIEWS = {'all', 'today', 'upcoming', 'overdue'}
+VALID_BULK_ACTIONS = {'complete', 'pending', 'delete'}
 MIN_PASSWORD_LENGTH = 8
+MAX_TAGS_PER_TASK = 8
+MAX_TAG_LENGTH = 24
+
+
+def _parse_tags(raw_tags):
+    """Parse list or comma-separated string into deduplicated lowercase tags."""
+    if raw_tags is None or raw_tags == '':
+        return []
+    if isinstance(raw_tags, list):
+        candidates = [str(item) for item in raw_tags]
+    elif isinstance(raw_tags, str):
+        candidates = raw_tags.split(',')
+    else:
+        return None
+
+    cleaned = []
+    seen = set()
+    for item in candidates:
+        tag = item.strip().lower()[:MAX_TAG_LENGTH]
+        if tag and tag not in seen:
+            seen.add(tag)
+            cleaned.append(tag)
+            if len(cleaned) >= MAX_TAGS_PER_TASK:
+                break
+    return cleaned
 
 
 # Helper functions
@@ -223,9 +251,12 @@ def api_get_tasks(current_user):
     """Get all tasks for authenticated user with filters"""
     status = request.args.get('status', 'all')
     priority = request.args.get('priority', 'all')
+    view = request.args.get('view', 'all')
+    tag = request.args.get('tag', '').strip().lower()
+    sort_by = request.args.get('sort', 'newest')
     search = request.args.get('search', '').strip()
     page = _parse_int_param(request.args.get('page', 1), default=1, minimum=1)
-    per_page = _parse_int_param(request.args.get('per_page', 10), default=10, minimum=1, maximum=100)
+    per_page = _parse_int_param(request.args.get('per_page', 12), default=12, minimum=1, maximum=100)
 
     filters = {}
     if status == 'completed':
@@ -237,15 +268,25 @@ def api_get_tasks(current_user):
     if normalized_priority in VALID_PRIORITIES:
         filters['priority'] = normalized_priority
 
+    if view in VALID_VIEWS and view != 'all':
+        filters['view'] = view
+
+    if tag:
+        filters['tag'] = tag
+
     if search:
         filters['search'] = search
+
+    if sort_by not in VALID_SORTS:
+        sort_by = 'newest'
 
     try:
         tasks_data = TaskModel.find_by_user(
             current_user['_id'],
             filters=filters,
             page=page,
-            per_page=per_page
+            per_page=per_page,
+            sort_by=sort_by
         )
 
         tasks = [serialize_doc(task) for task in tasks_data['tasks']]
@@ -315,6 +356,10 @@ def api_create_task(current_user):
     if deadline_error:
         return jsonify({'message': deadline_error}), 400
 
+    tags = _parse_tags(data.get('tags', []))
+    if tags is None:
+        return jsonify({'message': 'Tags must be a list or comma-separated string'}), 400
+
     try:
         task = TaskModel.create_task(
             current_user['_id'],
@@ -322,6 +367,7 @@ def api_create_task(current_user):
             description,
             priority,
             deadline,
+            tags=tags,
             return_doc=True
         )
 
@@ -382,6 +428,12 @@ def api_update_task(current_user, task_id):
         if not isinstance(data['completed'], bool):
             return jsonify({'message': 'completed must be a boolean'}), 400
         update_data['completed'] = data['completed']
+
+    if 'tags' in data:
+        tags = _parse_tags(data.get('tags'))
+        if tags is None:
+            return jsonify({'message': 'Tags must be a list or comma-separated string'}), 400
+        update_data['tags'] = tags
 
     if not update_data:
         return jsonify({'message': 'No valid fields to update'}), 400
@@ -450,6 +502,34 @@ def api_toggle_task(current_user, task_id):
     except Exception:
         current_app.logger.exception('API failed to toggle task %s', task_id)
         return jsonify({'message': 'Failed to toggle task'}), 500
+
+
+@api_bp.route('/tasks/bulk', methods=['POST'])
+@token_required
+def api_bulk_tasks(current_user):
+    """Apply bulk complete/pending/delete to authenticated user's tasks."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'message': 'No valid JSON data provided'}), 400
+
+    task_ids = data.get('task_ids')
+    action = data.get('action')
+
+    if not isinstance(task_ids, list) or not task_ids:
+        return jsonify({'message': 'task_ids must be a non-empty list'}), 400
+
+    if action not in VALID_BULK_ACTIONS:
+        return jsonify({'message': 'Invalid action. Must be complete, pending, or delete'}), 400
+
+    try:
+        affected = TaskModel.bulk_action(current_user['_id'], task_ids[:100], action)
+        return jsonify({
+            'message': f'Updated {affected} task(s)',
+            'affected': affected
+        }), 200
+    except Exception:
+        current_app.logger.exception('API bulk task action failed')
+        return jsonify({'message': 'Bulk action failed'}), 500
 
 
 @api_bp.route('/tasks/statistics', methods=['GET'])

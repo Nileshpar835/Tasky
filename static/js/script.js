@@ -62,17 +62,19 @@ function openEditModalFromButton(button) {
         button.dataset.taskTitle || '',
         button.dataset.taskDescription || '',
         button.dataset.taskPriority || 'Medium',
-        button.dataset.taskDeadline || ''
+        button.dataset.taskDeadline || '',
+        button.dataset.taskTags || ''
     );
 }
 
 // Open edit modal with task data
-function openEditModal(taskId, title, description, priority, deadline) {
+function openEditModal(taskId, title, description, priority, deadline, tags) {
     const idField = document.getElementById('editTaskId');
     const titleField = document.getElementById('editTitle');
     const descField = document.getElementById('editDescription');
     const priorityField = document.getElementById('editPriority');
     const deadlineField = document.getElementById('editDeadline');
+    const tagsField = document.getElementById('editTags');
     if (!idField || !titleField) return;
 
     idField.value = taskId;
@@ -80,14 +82,35 @@ function openEditModal(taskId, title, description, priority, deadline) {
     if (descField) descField.value = description || '';
     if (priorityField) priorityField.value = priority || 'Medium';
     if (deadlineField) deadlineField.value = deadline || '';
+    if (tagsField) tagsField.value = tags || '';
     openEditTaskModal();
 }
 
-// Close modal on ESC key
+// Keyboard shortcuts: Esc closes modals, N opens New Task, / focuses search
 document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') {
         closeCreateTaskModal();
         closeEditTaskModal();
+        return;
+    }
+
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) {
+        return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key === 'n' || e.key === 'N') {
+        if (document.getElementById('createTaskModal')) {
+            e.preventDefault();
+            openCreateTaskModal();
+        }
+    } else if (e.key === '/') {
+        const search = document.getElementById('dashboardSearch');
+        if (search) {
+            e.preventDefault();
+            search.focus();
+        }
     }
 });
 
@@ -115,7 +138,8 @@ function submitCreateTask(event) {
         title: formData.get('title'),
         description: formData.get('description'),
         priority: formData.get('priority'),
-        deadline: formData.get('deadline')
+        deadline: formData.get('deadline'),
+        tags: formData.get('tags') || ''
     };
 
     if (!data.title || data.title.trim() === '') {
@@ -161,7 +185,8 @@ function submitEditTask(event) {
         title: formData.get('title'),
         description: formData.get('description'),
         priority: formData.get('priority'),
-        deadline: formData.get('deadline')
+        deadline: formData.get('deadline'),
+        tags: formData.get('tags') || ''
     };
 
     if (!data.title || data.title.trim() === '') {
@@ -226,6 +251,59 @@ function toggleTask(taskId) {
         showToast('Failed to update task', 'error');
         button.innerHTML = originalHTML;
         button.disabled = false;
+    });
+}
+
+// ============================================
+// BULK ACTIONS
+// ============================================
+
+function getSelectedTaskIds() {
+    return Array.from(document.querySelectorAll('.task-select:checked')).map(cb => cb.value);
+}
+
+function updateBulkSelection() {
+    const ids = getSelectedTaskIds();
+    const bar = document.getElementById('bulkActionBar');
+    const count = document.getElementById('bulkSelectedCount');
+    if (!bar || !count) return;
+    count.textContent = String(ids.length);
+    if (ids.length > 0) {
+        bar.classList.remove('hidden');
+    } else {
+        bar.classList.add('hidden');
+    }
+}
+
+function clearBulkSelection() {
+    document.querySelectorAll('.task-select:checked').forEach(cb => { cb.checked = false; });
+    updateBulkSelection();
+}
+
+function applyBulkAction(action) {
+    const taskIds = getSelectedTaskIds();
+    if (!taskIds.length) return;
+    if (action === 'delete' && !confirm(`Delete ${taskIds.length} selected task(s)?`)) return;
+
+    fetch('/task/bulk', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+        },
+        body: JSON.stringify({ task_ids: taskIds, action })
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            window.location.reload();
+        } else {
+            throw new Error(result.message || 'Bulk action failed');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showToast(error.message || 'Bulk action failed', 'error');
     });
 }
 

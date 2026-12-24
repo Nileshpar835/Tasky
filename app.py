@@ -2,17 +2,22 @@
 Flask Task Manager Application
 A production-ready task management web application with authentication
 """
+import csv
+import io
+import json
 import logging
 import os
 import secrets
 import smtplib
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from urllib.parse import urljoin, urlparse
 
 from email_validator import EmailNotValidError, validate_email
-from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
 from flask_bcrypt import Bcrypt
+from flask_compress import Compress
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_login import (
@@ -30,7 +35,12 @@ from utils.db import PasswordResetModel, TaskModel, UserModel
 
 VALID_PRIORITIES = {'Low', 'Medium', 'High'}
 VALID_THEMES = {'light', 'dark'}
+VALID_SORTS = {'newest', 'deadline', 'priority'}
+VALID_VIEWS = {'all', 'today', 'upcoming', 'overdue'}
+VALID_BULK_ACTIONS = {'complete', 'pending', 'delete'}
 MIN_PASSWORD_LENGTH = 8
+MAX_TAGS_PER_TASK = 8
+MAX_TAG_LENGTH = 24
 
 # Initialize Flask app
 app = Flask(__name__)
@@ -53,6 +63,7 @@ app.logger.setLevel(logging.INFO)
 # Initialize extensions
 bcrypt = Bcrypt(app)
 csrf = CSRFProtect(app)
+Compress(app)
 limiter = Limiter(
     key_func=get_remote_address,
     app=app,
@@ -98,6 +109,29 @@ def _parse_positive_int(raw_value, default=1):
         return default
 
 
+def _parse_tags(raw_tags):
+    """Parse comma-separated string or list of tags into a deduplicated lowercase list."""
+    if raw_tags is None or raw_tags == '':
+        return []
+    if isinstance(raw_tags, list):
+        candidates = [str(item) for item in raw_tags]
+    elif isinstance(raw_tags, str):
+        candidates = raw_tags.split(',')
+    else:
+        return []
+
+    cleaned = []
+    seen = set()
+    for item in candidates:
+        tag = item.strip().lower()[:MAX_TAG_LENGTH]
+        if tag and tag not in seen:
+            seen.add(tag)
+            cleaned.append(tag)
+            if len(cleaned) >= MAX_TAGS_PER_TASK:
+                break
+    return cleaned
+
+
 def _extract_task_payload(source):
     """Validate and normalize task fields from a form or JSON dict."""
     if not isinstance(source, dict):
@@ -107,6 +141,7 @@ def _extract_task_payload(source):
     raw_description = source.get('description', '')
     raw_priority = source.get('priority', 'Medium')
     raw_deadline = source.get('deadline', '')
+    raw_tags = source.get('tags', '')
 
     if not all(isinstance(v, str) for v in (raw_title, raw_description, raw_priority, raw_deadline)):
         return None, 'Task fields must be strings.'
@@ -115,6 +150,7 @@ def _extract_task_payload(source):
     description = raw_description.strip()
     priority = raw_priority.strip() or 'Medium'
     deadline_str = raw_deadline.strip()
+    tags = _parse_tags(raw_tags)
 
     if not title:
         return None, 'Task title is required.'
@@ -134,29 +170,53 @@ def _extract_task_payload(source):
         'description': description,
         'priority': priority,
         'deadline': deadline,
+        'tags': tags,
     }, None
 
 
 def _send_password_reset_email(recipient_email, reset_link):
-    """Send password reset link via SMTP if mail credentials are configured."""
+    """Send password reset email via Resend HTTPS API (preferred on Render) or SMTP fallback."""
+    subject = 'Tasky - Password Reset Request'
+    body = (
+        'You requested a password reset for your Tasky account.\n\n'
+        f'Reset your password using this link (expires in 1 hour):\n{reset_link}\n\n'
+        'If you did not request this, you can safely ignore this email.'
+    )
+
+    resend_api_key = app.config.get('RESEND_API_KEY')
+    if resend_api_key:
+        payload = json.dumps({
+            'from': app.config.get('EMAIL_FROM', 'Tasky <onboarding@resend.dev>'),
+            'to': [recipient_email],
+            'subject': subject,
+            'text': body,
+        }).encode('utf-8')
+        req = urllib.request.Request(
+            'https://api.resend.com/emails',
+            data=payload,
+            headers={
+                'Authorization': f'Bearer {resend_api_key}',
+                'Content-Type': 'application/json',
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return 200 <= resp.status < 300
+
     mail_username = app.config.get('MAIL_USERNAME')
     mail_password = app.config.get('MAIL_PASSWORD')
     if not mail_username or not mail_password:
         app.logger.warning(
-            'Password reset requested but SMTP credentials are not configured; '
+            'Password reset requested but neither RESEND_API_KEY nor SMTP credentials are configured; '
             'reset email was not sent.'
         )
         return False
 
     msg = EmailMessage()
-    msg['Subject'] = 'Tasky - Password Reset Request'
+    msg['Subject'] = subject
     msg['From'] = mail_username
     msg['To'] = recipient_email
-    msg.set_content(
-        'You requested a password reset for your Tasky account.\n\n'
-        f'Reset your password using this link (expires in 1 hour):\n{reset_link}\n\n'
-        'If you did not request this, you can safely ignore this email.'
-    )
+    msg.set_content(body)
 
     with smtplib.SMTP(app.config['MAIL_SERVER'], app.config['MAIL_PORT'], timeout=10) as server:
         if app.config.get('MAIL_USE_TLS', True):
@@ -209,6 +269,15 @@ def add_security_headers(response):
 def health_check():
     """Health check endpoint"""
     return jsonify({'status': 'healthy'}), 200
+
+
+# PWA Service Worker (must be served from root scope)
+@app.route('/sw.js')
+def service_worker():
+    """Serve service worker from root scope with no-cache header."""
+    response = send_from_directory(app.static_folder, 'sw.js', mimetype='application/javascript')
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
 
 
 # Home / Landing Page
@@ -321,12 +390,20 @@ def logout():
 @app.route('/dashboard')
 @login_required
 def dashboard():
-    """User dashboard with task overview"""
+    """User dashboard with task overview, smart views, tags, and sorting"""
     # Get filter parameters
     status_filter = request.args.get('status', 'all')
     priority_filter = request.args.get('priority', 'all')
+    view_filter = request.args.get('view', 'all')
+    tag_filter = request.args.get('tag', '').strip().lower()
+    sort_by = request.args.get('sort', 'newest')
     search_query = request.args.get('search', '').strip()
     page = _parse_positive_int(request.args.get('page', 1))
+
+    if view_filter not in VALID_VIEWS:
+        view_filter = 'all'
+    if sort_by not in VALID_SORTS:
+        sort_by = 'newest'
 
     # Build filters
     filters = {}
@@ -344,15 +421,22 @@ def dashboard():
     else:
         priority_filter = 'all'
 
+    if view_filter != 'all':
+        filters['view'] = view_filter
+
+    if tag_filter:
+        filters['tag'] = tag_filter
+
     if search_query:
         filters['search'] = search_query
 
-    # Get tasks and statistics
+    # Get tasks and statistics (2 single-trip MongoDB aggregations total)
     tasks_data = TaskModel.find_by_user(
         current_user.id,
         filters=filters,
         page=page,
-        per_page=app.config['TASKS_PER_PAGE']
+        per_page=app.config['TASKS_PER_PAGE'],
+        sort_by=sort_by
     )
 
     stats = TaskModel.get_statistics(current_user.id)
@@ -364,8 +448,67 @@ def dashboard():
         pagination=tasks_data,
         status_filter=status_filter,
         priority_filter=priority_filter,
+        view_filter=view_filter,
+        tag_filter=tag_filter,
+        sort_by=sort_by,
         search_query=search_query
     )
+
+
+@app.route('/tasks/export')
+@login_required
+def export_tasks_csv():
+    """Export all of the current user's tasks as a CSV download."""
+    tasks = TaskModel.export_by_user(current_user.id)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(['Title', 'Description', 'Priority', 'Status', 'Deadline', 'Tags', 'Created At'])
+
+    for task in tasks:
+        deadline = task.get('deadline')
+        created_at = task.get('created_at')
+        writer.writerow([
+            task.get('title', ''),
+            task.get('description', ''),
+            task.get('priority', 'Medium'),
+            'Completed' if task.get('completed') else 'Pending',
+            deadline.strftime('%Y-%m-%d') if deadline else '',
+            ', '.join(task.get('tags') or []),
+            created_at.strftime('%Y-%m-%d %H:%M') if created_at else '',
+        ])
+
+    return Response(
+        output.getvalue(),
+        mimetype='text/csv; charset=utf-8',
+        headers={'Content-Disposition': 'attachment; filename="tasky-tasks.csv"'},
+    )
+
+
+@app.route('/task/bulk', methods=['POST'])
+@login_required
+def bulk_task_action():
+    """Perform bulk complete, pending, or delete on selected tasks owned by current_user."""
+    data = request.get_json(silent=True) or {}
+    task_ids = data.get('task_ids')
+    action = data.get('action')
+
+    if not isinstance(task_ids, list) or not task_ids:
+        return jsonify({'success': False, 'message': 'No tasks selected.'}), 400
+
+    if action not in VALID_BULK_ACTIONS:
+        return jsonify({'success': False, 'message': 'Invalid bulk action.'}), 400
+
+    try:
+        affected = TaskModel.bulk_action(current_user.id, task_ids[:100], action)
+        return jsonify({
+            'success': True,
+            'affected': affected,
+            'message': f'Updated {affected} task(s).'
+        })
+    except Exception:
+        app.logger.exception('Bulk task action failed')
+        return jsonify({'success': False, 'message': 'Bulk action failed.'}), 500
 
 
 # Task Management Routes
@@ -390,7 +533,8 @@ def create_task():
                 payload['title'],
                 payload['description'],
                 payload['priority'],
-                payload['deadline']
+                payload['deadline'],
+                tags=payload['tags'],
             )
             if is_json:
                 return jsonify({

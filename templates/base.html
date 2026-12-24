@@ -2,9 +2,16 @@
 <html lang="en" class="{% if current_user.is_authenticated and current_user.preferences.get('theme') == 'dark' %}dark{% endif %}">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="Task Manager - Organize your tasks efficiently">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/icon.svg') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon.svg') }}">
     <title>{% block title %}Tasky{% endblock %}</title>
     
     <!-- Tailwind CSS CDN -->
@@ -237,13 +244,23 @@
         </main>
         
         <!-- Footer -->
-        <footer class="bg-white border-t border-slate-200 mt-8">
+        <footer class="bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 mt-8 pb-[env(safe-area-inset-bottom)]">
             <div class="px-4 sm:px-6 lg:px-8 py-6">
-                <p class="text-center text-sm text-slate-500">
+                <p class="text-center text-sm text-slate-500 dark:text-slate-400">
                     &copy; 2026 Tasky. All rights reserved.
                 </p>
             </div>
         </footer>
+
+        <!-- Mobile Floating Action Button -->
+        <button type="button"
+                onclick="handleNewTaskClick()"
+                aria-label="Create new task"
+                class="sm:hidden fixed bottom-6 right-5 z-30 w-14 h-14 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-xl flex items-center justify-center active:scale-95">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+            </svg>
+        </button>
     </div>
     {% else %}
     </main>
@@ -319,6 +336,13 @@
                     setTimeout(() => flashMessages.remove(), 300);
                 }
             }, 5000);
+
+            // Register PWA Service Worker
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('/sw.js').catch(() => {});
+                });
+            }
         })();
     </script>
 </body>

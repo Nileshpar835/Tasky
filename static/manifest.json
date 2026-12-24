@@ -1,0 +1,19 @@
+{
+  "name": "Tasky - Task Manager",
+  "short_name": "Tasky",
+  "description": "Organize tasks, set priorities, track deadlines, and stay productive on every device.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/static/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

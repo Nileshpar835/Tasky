@@ -39,15 +39,20 @@ class Config:
     SESSION_COOKIE_SAMESITE = 'Lax'
     PERMANENT_SESSION_LIFETIME = 3600  # 1 hour
 
-    # Email Configuration
+    # Email Configuration (Resend HTTPS API preferred on Render; SMTP fallback)
+    RESEND_API_KEY = os.getenv('RESEND_API_KEY', '')
+    EMAIL_FROM = os.getenv('EMAIL_FROM', 'Tasky <onboarding@resend.dev>')
     MAIL_SERVER = os.getenv('MAIL_SERVER', 'smtp.gmail.com')
     MAIL_PORT = int(os.getenv('MAIL_PORT', 587))
     MAIL_USE_TLS = os.getenv('MAIL_USE_TLS', 'True').lower() == 'true'
     MAIL_USERNAME = os.getenv('MAIL_USERNAME', '')
     MAIL_PASSWORD = os.getenv('MAIL_PASSWORD', '')
 
+    # Compression
+    COMPRESS_MIN_SIZE = 500
+
     # Pagination
-    TASKS_PER_PAGE = 10
+    TASKS_PER_PAGE = 12
 
     @classmethod
     def init_app(cls, app):

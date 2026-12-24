@@ -21,3 +21,9 @@ services:
         value: "true"
       - key: PYTHON_VERSION
         value: "3.11.9"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: "Tasky <onboarding@resend.dev>"
+      - key: RATELIMIT_STORAGE_URI
+        sync: false
