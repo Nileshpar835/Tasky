@@ -1437,6 +1437,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // ============================================
 
 const COMMAND_ITEMS = [
+    { label: 'Ask Tasky AI (Natural Language)', hint: 'AI', run: () => toggleAiPanel(true) },
     { label: 'New Task', hint: 'N', run: () => handleNewTaskClick() },
     { label: 'Dashboard: All Tasks', hint: 'View', run: () => { window.location.href = '/dashboard?view=all'; } },
     { label: 'Dashboard: Today', hint: 'View', run: () => { window.location.href = '/dashboard?view=today'; } },
@@ -1587,4 +1588,128 @@ function resetFocusTimer(minutes) {
     const btn = document.getElementById('focusTimerToggleBtn');
     if (btn) btn.textContent = 'Start';
     _updateFocusDisplay();
+}
+
+// ============================================
+// GEMINI AI ASSISTANT (FUNCTION CALLING)
+// ============================================
+
+function toggleAiPanel(forceState) {
+    const panel = document.getElementById('aiAssistantPanel');
+    if (!panel) return;
+    const shouldOpen = typeof forceState === 'boolean'
+        ? forceState
+        : panel.classList.contains('hidden');
+    if (shouldOpen) {
+        panel.classList.remove('hidden');
+        document.getElementById('aiInput')?.focus();
+    } else {
+        panel.classList.add('hidden');
+    }
+}
+
+function _appendAiBubble(role, text, extraNode) {
+    const container = document.getElementById('aiMessages');
+    if (!container) return null;
+    const bubble = document.createElement('div');
+    bubble.className = role === 'user'
+        ? 'ml-8 bg-blue-600 text-white rounded-xl px-3 py-2 text-xs'
+        : 'mr-4 bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl px-3 py-2 text-xs leading-relaxed';
+    bubble.textContent = text;
+    if (extraNode) bubble.appendChild(extraNode);
+    container.appendChild(bubble);
+    container.scrollTop = container.scrollHeight;
+    return bubble;
+}
+
+function sendAiPrompt(text) {
+    const input = document.getElementById('aiInput');
+    if (!input) return;
+    input.value = text;
+    submitAiMessage({ preventDefault: () => {} });
+}
+
+function submitAiMessage(event) {
+    if (event && event.preventDefault) event.preventDefault();
+    const input = document.getElementById('aiInput');
+    const sendBtn = document.getElementById('aiSendBtn');
+    const message = (input?.value || '').trim();
+    if (!message) return false;
+
+    _appendAiBubble('user', message);
+    input.value = '';
+    if (sendBtn) sendBtn.disabled = true;
+
+    const thinking = _appendAiBubble('assistant', 'Thinking...');
+
+    fetch('/assistant', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+        },
+        body: JSON.stringify({ message })
+    })
+    .then(parseJsonResponse)
+    .then(result => {
+        if (thinking) thinking.remove();
+        if (sendBtn) sendBtn.disabled = false;
+
+        if (!result.success) {
+            _appendAiBubble('assistant', result.message || 'Sorry, I could not complete that request.');
+            return;
+        }
+
+        let extra = null;
+        if (result.confirm_delete && result.confirm_delete.id) {
+            extra = document.createElement('div');
+            extra.className = 'mt-2 flex items-center gap-2';
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[11px] font-semibold';
+            delBtn.textContent = `Confirm Delete`;
+            delBtn.addEventListener('click', () => {
+                fetch(`/task/delete/${encodeURIComponent(result.confirm_delete.id)}`, {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': getCsrfToken(),
+                    }
+                })
+                .then(parseJsonResponse)
+                .then(d => {
+                    extra.remove();
+                    _appendAiBubble('assistant', d.success ? `Deleted "${result.confirm_delete.title}".` : (d.message || 'Delete failed.'));
+                    if (d.success && document.getElementById('dashboardDynamic')) {
+                        loadDashboardAjax(window.location.href, false);
+                    }
+                })
+                .catch(err => _appendAiBubble('assistant', err.message || 'Delete failed.'));
+            });
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'px-2.5 py-1 bg-slate-200 dark:bg-slate-600 text-slate-700 dark:text-slate-100 rounded-lg text-[11px] font-medium';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.addEventListener('click', () => extra.remove());
+            extra.appendChild(delBtn);
+            extra.appendChild(cancelBtn);
+        }
+
+        _appendAiBubble('assistant', result.reply || 'Done!', extra);
+
+        // Live-refresh dashboard with zero page reload when AI filtered or changed tasks
+        if (document.getElementById('dashboardDynamic')) {
+            if (result.filter_url) {
+                loadDashboardAjax(result.filter_url, true);
+            } else if (result.mutated) {
+                loadDashboardAjax(window.location.href, false);
+            }
+        }
+    })
+    .catch(err => {
+        if (thinking) thinking.remove();
+        if (sendBtn) sendBtn.disabled = false;
+        _appendAiBubble('assistant', err.message || 'AI assistant failed to respond.');
+    });
+    return false;
 }

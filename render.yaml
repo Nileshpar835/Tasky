@@ -27,3 +27,7 @@ services:
         value: "Tasky <onboarding@resend.dev>"
       - key: RATELIMIT_STORAGE_URI
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: "gemini-2.5-flash"

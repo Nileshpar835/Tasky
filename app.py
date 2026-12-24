@@ -35,6 +35,7 @@ from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import config
+from utils.ai_assistant import run_assistant_query
 from utils.db import PasswordResetModel, TaskModel, UserModel
 
 VALID_PRIORITIES = {'Low', 'Medium', 'High'}
@@ -928,6 +929,22 @@ def download_task_ics(task_id):
         mimetype='text/calendar; charset=utf-8',
         headers={'Content-Disposition': f'attachment; filename="task-{task["_id"]}.ics"'},
     )
+
+
+@app.route('/assistant', methods=['POST'])
+@login_required
+@limiter.limit('20 per minute')
+def ai_assistant():
+    """Natural-language Gemini function-calling assistant endpoint."""
+    data = request.get_json(silent=True) or {}
+    message = data.get('message', '')
+    result, status_code = run_assistant_query(
+        current_user.id,
+        message,
+        api_key=app.config.get('GEMINI_API_KEY', ''),
+        model=app.config.get('GEMINI_MODEL', 'gemini-2.5-flash'),
+    )
+    return jsonify(result), status_code
 
 
 @app.route('/analytics')

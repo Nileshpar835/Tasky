@@ -340,6 +340,41 @@
             </div>
         </div>
 
+        <!-- Ask Tasky AI Floating Trigger & Panel -->
+        <button type="button"
+                onclick="toggleAiPanel()"
+                aria-label="Ask Tasky AI"
+                title="Ask Tasky AI"
+                class="fixed bottom-24 sm:bottom-6 right-5 z-40 h-12 px-4 rounded-full bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white shadow-xl flex items-center gap-2 text-sm font-semibold active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <span class="hidden sm:inline">Ask AI</span>
+        </button>
+
+        <div id="aiAssistantPanel" class="hidden fixed bottom-24 sm:bottom-20 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col max-h-[70vh] overflow-hidden">
+            <div class="px-4 py-3 bg-gradient-to-r from-indigo-600 to-blue-600 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    <span class="font-semibold text-sm">Tasky AI Assistant</span>
+                </div>
+                <button type="button" onclick="toggleAiPanel(false)" class="text-white/80 hover:text-white text-xl leading-none" aria-label="Close AI assistant">&times;</button>
+            </div>
+            <div id="aiMessages" class="flex-1 overflow-y-auto p-3 space-y-2.5 text-sm min-h-[160px]">
+                <div class="bg-slate-100 dark:bg-slate-700/70 text-slate-700 dark:text-slate-200 rounded-xl px-3 py-2 text-xs leading-relaxed">
+                    Ask me in plain English! Try:
+                    <div class="flex flex-wrap gap-1.5 mt-2">
+                        <button type="button" onclick="sendAiPrompt('Show my overdue tasks')" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 hover:bg-blue-50 dark:hover:bg-slate-700 text-[11px]">Overdue tasks</button>
+                        <button type="button" onclick="sendAiPrompt('How am I doing this week?')" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 hover:bg-blue-50 dark:hover:bg-slate-700 text-[11px]">Weekly insights</button>
+                        <button type="button" onclick="sendAiPrompt('Add a high priority task to review notes tomorrow #study')" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 hover:bg-blue-50 dark:hover:bg-slate-700 text-[11px]">Add task tomorrow</button>
+                    </div>
+                </div>
+            </div>
+            <form onsubmit="return submitAiMessage(event)" class="p-2.5 border-t border-slate-200 dark:border-slate-700 flex gap-2">
+                <input type="text" id="aiInput" placeholder="e.g., Add call Alex tomorrow #work" maxlength="500" autocomplete="off"
+                       class="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500">
+                <button type="submit" id="aiSendBtn" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold">Send</button>
+            </form>
+        </div>
+
         <!-- Keyboard Shortcuts Help Modal (?) -->
         <div id="shortcutsModal" class="hidden fixed inset-0 bg-black/50 z-[60] items-center justify-center p-4">
             <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-sm p-6">
