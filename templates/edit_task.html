@@ -18,7 +18,7 @@
     </div>
 
     <!-- Form Card -->
-    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-8">
+    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-8">
         <form method="POST" action="{{ url_for('edit_task', task_id=task._id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <!-- Task Title -->
@@ -99,7 +99,7 @@
             </div>
 
             <!-- Action Buttons -->
-            <div class="flex items-center space-x-3">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                 <button 
                     type="submit"
                     class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors flex items-center justify-center space-x-2"
@@ -123,11 +123,11 @@
     </div>
 
     <!-- Task Info -->
-    <div class="mt-6 bg-slate-50 rounded-xl p-4 flex items-start space-x-3">
+    <div class="mt-6 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-4 flex items-start space-x-3">
         <svg class="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
         </svg>
-        <div class="text-sm text-slate-600">
+        <div class="text-sm text-slate-600 dark:text-slate-300 break-all">
             <p><strong>Task ID:</strong> {{ task._id }}</p>
             <p><strong>Status:</strong> <span class="font-semibold {% if task.completed %}text-green-600{% else %}text-blue-600{% endif %}">{{ 'Completed' if task.completed else 'Pending' }}</span></p>
             <p><strong>Created:</strong> {{ task.created_at.strftime('%B %d, %Y at %I:%M %p') if task.created_at else 'N/A' }}</p>

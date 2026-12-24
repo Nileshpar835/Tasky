@@ -2,14 +2,19 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#2563eb">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/icon.svg') }}">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
     <title>Tasky - Modern Task Management</title>
+    <link rel="dns-prefetch" href="https://cdn.tailwindcss.com">
+    <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Inter', sans-serif; }
+        html, body { font-family: 'Inter', sans-serif; overflow-x: hidden; }
     </style>
 </head>
 <body class="bg-white">
@@ -35,9 +40,9 @@
                     </svg>
                     <span class="text-xl font-bold text-slate-900">Tasky</span>
                 </div>
-                <div class="flex items-center space-x-4">
-                    <a href="{{ url_for('login') }}" class="text-slate-600 hover:text-slate-900 font-medium">Sign In</a>
-                    <a href="{{ url_for('register') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-xl font-medium transition-colors">
+                <div class="flex items-center space-x-2 sm:space-x-4">
+                    <a href="{{ url_for('login') }}" class="text-sm sm:text-base text-slate-600 hover:text-slate-900 font-medium whitespace-nowrap">Sign In</a>
+                    <a href="{{ url_for('register') }}" class="text-sm sm:text-base bg-blue-600 hover:bg-blue-700 text-white px-4 sm:px-6 py-2 rounded-xl font-medium transition-colors whitespace-nowrap">
                         Get Started
                     </a>
                 </div>
@@ -46,25 +51,25 @@
     </nav>
 
     <!-- Hero Section -->
-    <section class="pt-32 pb-20 px-4">
+    <section class="pt-24 sm:pt-32 pb-12 sm:pb-20 px-4">
         <div class="max-w-7xl mx-auto">
-            <div class="grid lg:grid-cols-2 gap-12 items-center">
+            <div class="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
                 <div class="animate-fade-in">
-                    <h1 class="text-5xl lg:text-6xl font-bold text-slate-900 mb-6 leading-tight">
+                    <h1 class="text-3xl sm:text-5xl lg:text-6xl font-bold text-slate-900 mb-4 sm:mb-6 leading-tight">
                         Organize Your Tasks,
                         <span class="text-blue-600">Simplify Your Life</span>
                     </h1>
-                    <p class="text-xl text-slate-600 mb-8 leading-relaxed">
+                    <p class="text-base sm:text-xl text-slate-600 mb-6 sm:mb-8 leading-relaxed">
                         A modern, intuitive task management application that helps you stay productive and organized. Track your tasks, set priorities, and never miss a deadline.
                     </p>
-                    <div class="flex flex-wrap gap-4">
-                        <a href="{{ url_for('register') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-xl font-semibold text-lg transition-all hover:scale-105 inline-flex items-center space-x-2">
+                    <div class="flex flex-col sm:flex-row gap-3 sm:gap-4">
+                        <a href="{{ url_for('register') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-6 sm:px-8 py-3.5 sm:py-4 rounded-xl font-semibold text-base sm:text-lg transition-all hover:scale-105 inline-flex items-center justify-center space-x-2">
                             <span>Get Started Free</span>
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
                             </svg>
                         </a>
-                        <a href="{{ url_for('login') }}" class="border-2 border-slate-300 hover:border-slate-400 text-slate-700 px-8 py-4 rounded-xl font-semibold text-lg transition-colors">
+                        <a href="{{ url_for('login') }}" class="border-2 border-slate-300 hover:border-slate-400 text-slate-700 px-6 sm:px-8 py-3.5 sm:py-4 rounded-xl font-semibold text-base sm:text-lg text-center transition-colors">
                             Sign In
                         </a>
                     </div>
@@ -190,12 +195,12 @@
     </section>
 
     <!-- CTA Section -->
-    <section class="py-20 px-4">
+    <section class="py-12 sm:py-20 px-4">
         <div class="max-w-4xl mx-auto">
-            <div class="bg-gradient-to-br from-blue-600 to-blue-700 rounded-3xl p-12 text-center shadow-2xl">
-                <h2 class="text-4xl font-bold text-white mb-4">Ready to Get Organized?</h2>
-                <p class="text-xl text-blue-100 mb-8">Join thousands of users who are already managing their tasks efficiently</p>
-                <a href="{{ url_for('register') }}" class="bg-white hover:bg-slate-50 text-blue-600 px-10 py-4 rounded-xl font-semibold text-lg transition-all hover:scale-105 inline-flex items-center space-x-2">
+            <div class="bg-gradient-to-br from-blue-600 to-blue-700 rounded-3xl p-6 sm:p-12 text-center shadow-2xl">
+                <h2 class="text-2xl sm:text-4xl font-bold text-white mb-3 sm:mb-4">Ready to Get Organized?</h2>
+                <p class="text-base sm:text-xl text-blue-100 mb-6 sm:mb-8">Join thousands of users who are already managing their tasks efficiently</p>
+                <a href="{{ url_for('register') }}" class="bg-white hover:bg-slate-50 text-blue-600 px-6 sm:px-10 py-3.5 sm:py-4 rounded-xl font-semibold text-base sm:text-lg transition-all hover:scale-105 inline-flex items-center justify-center space-x-2">
                     <span>Start Your Journey</span>
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>

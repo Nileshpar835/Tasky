@@ -3,6 +3,7 @@ Database connection and utility functions for MongoDB Atlas
 """
 import os
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 
 from bson import ObjectId
@@ -76,7 +77,8 @@ class Database:
             self._client.admin.command('ping')
 
             print("Successfully connected to MongoDB!")
-            self._create_indexes()
+            # Run index verification in background so cold-start requests aren't blocked
+            threading.Thread(target=self._create_indexes, daemon=True).start()
 
         except ConnectionFailure as e:
             print(f"Failed to connect to MongoDB: {e}")

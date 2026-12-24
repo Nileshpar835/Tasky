@@ -3,21 +3,21 @@
 {% block title %}Register - Tasky{% endblock %}
 
 {% block content %}
-<div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 py-12 px-4 sm:px-6 lg:px-8">
+<div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
     <div class="max-w-md w-full">
         <!-- Logo and Title -->
-        <div class="text-center mb-8">
-            <div class="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl shadow-lg mb-4">
-                <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div class="text-center mb-6 sm:mb-8">
+            <div class="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl shadow-lg mb-4">
+                <svg class="w-8 h-8 sm:w-10 sm:h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
                 </svg>
             </div>
-            <h2 class="text-3xl font-bold text-slate-800 mb-2">Create account</h2>
-            <p class="text-slate-600">Start organizing your tasks today</p>
+            <h2 class="text-2xl sm:text-3xl font-bold text-slate-800 mb-2">Create account</h2>
+            <p class="text-sm sm:text-base text-slate-600">Start organizing your tasks today</p>
         </div>
         
         <!-- Register Card -->
-        <div class="bg-white rounded-2xl shadow-xl p-8 border border-slate-200">
+        <div class="bg-white rounded-2xl shadow-xl p-5 sm:p-8 border border-slate-200">
             <form method="POST" action="{{ url_for('register') }}" class="space-y-5">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <!-- Name Input -->
