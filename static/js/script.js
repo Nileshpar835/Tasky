@@ -1553,6 +1553,27 @@ function closeFocusTimer() {
     document.getElementById('focusTimerWidget')?.classList.add('hidden');
 }
 
+function _playTimerChime() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        [880, 1174.66].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.18);
+            gain.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + idx * 0.18 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.18 + 0.45);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(ctx.currentTime + idx * 0.18);
+            osc.stop(ctx.currentTime + idx * 0.18 + 0.5);
+        });
+    } catch (_) {}
+}
+
 function toggleFocusTimer() {
     const btn = document.getElementById('focusTimerToggleBtn');
     if (_focusInterval) {
@@ -1561,6 +1582,14 @@ function toggleFocusTimer() {
         if (btn) btn.textContent = 'Resume';
         return;
     }
+
+    // Request browser notification permission on user gesture when starting timer
+    if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().then(() => {
+            if (typeof _updateNotifBadge === 'function') _updateNotifBadge();
+        }).catch(() => {});
+    }
+
     if (btn) btn.textContent = 'Pause';
     _focusInterval = setInterval(() => {
         if (_focusRemaining <= 1) {
@@ -1569,10 +1598,19 @@ function toggleFocusTimer() {
             _focusRemaining = 0;
             _updateFocusDisplay();
             if (btn) btn.textContent = 'Start';
-            showToast('Focus session complete!', 'success');
-            if ('Notification' in window && Notification.permission === 'granted') {
-                new Notification('Tasky Focus Timer', { body: 'Session complete! Take a short break.' });
+
+            const label = document.getElementById('focusTimerLabel')?.textContent || 'Focus Timer';
+            const taskName = document.getElementById('focusTimerTask')?.textContent || '';
+            const body = taskName ? `${label} finished for: ${taskName}` : `${label} complete! Take a short break.`;
+
+            _playTimerChime();
+            showToast(body, 'success');
+            if (typeof _showSystemNotification === 'function') {
+                _showSystemNotification('Tasky Focus Timer', body);
             }
+            const originalTitle = document.title;
+            document.title = '⏰ Timer Done! - Tasky';
+            setTimeout(() => { document.title = originalTitle; }, 6000);
             return;
         }
         _focusRemaining -= 1;

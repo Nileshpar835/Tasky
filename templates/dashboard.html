@@ -151,15 +151,17 @@
 </div>
 
 <div class="space-y-6 pb-16 sm:pb-0">
-    <!-- Welcome Section -->
-    <div class="bg-gradient-to-r from-blue-600 to-blue-700 rounded-2xl shadow-xl p-6 sm:p-8 text-white">
-        <h1 class="text-2xl sm:text-3xl font-bold mb-1">Welcome back, {{ current_user.name }}!</h1>
-        <p class="text-blue-100 text-sm sm:text-base mb-4">Try <kbd class="px-1.5 py-0.5 bg-white/20 rounded text-xs font-mono">Ctrl+K</kbd> commands, <kbd class="px-1.5 py-0.5 bg-white/20 rounded text-xs font-mono">?</kbd> shortcuts, or quick-add below</p>
-        <form id="quickAddForm" onsubmit="return submitQuickAdd(event)" class="flex flex-col sm:flex-row gap-2">
+    <!-- Compact Welcome & Quick-Add Bar -->
+    <div class="bg-gradient-to-r from-blue-600 to-blue-700 rounded-xl shadow-md px-4 py-3 sm:px-5 sm:py-3.5 text-white flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
+        <div class="flex items-center justify-between sm:justify-start gap-2 flex-shrink-0">
+            <h1 class="text-base sm:text-lg font-bold truncate">Hi, {{ current_user.name }}</h1>
+            <kbd class="hidden sm:inline px-1.5 py-0.5 bg-white/20 rounded text-[10px] font-mono">Ctrl+K</kbd>
+        </div>
+        <form id="quickAddForm" onsubmit="return submitQuickAdd(event)" class="flex-1 flex items-center gap-2 min-w-0">
             <input type="text" id="quickAddInput" autocomplete="off"
-                   placeholder="Quick add: Submit report tomorrow #work !high"
-                   class="flex-1 px-4 py-2.5 rounded-xl bg-white/15 placeholder-blue-100/80 text-white border border-white/25 focus:outline-none focus:ring-2 focus:ring-white/60 text-sm">
-            <button type="submit" class="px-5 py-2.5 bg-white text-blue-700 hover:bg-blue-50 font-semibold rounded-xl text-sm whitespace-nowrap shadow">
+                   placeholder="Quick add: Report tomorrow #work !high"
+                   class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-white/15 placeholder-blue-100/80 text-white border border-white/25 focus:outline-none focus:ring-2 focus:ring-white/60 text-sm">
+            <button type="submit" class="px-3.5 py-2 bg-white text-blue-700 hover:bg-blue-50 font-semibold rounded-lg text-sm whitespace-nowrap shadow-sm">
                 + Add
             </button>
         </form>
