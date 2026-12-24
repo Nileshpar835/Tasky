@@ -125,6 +125,7 @@
         <p class="text-blue-100 text-sm sm:text-base">Press <kbd class="px-1.5 py-0.5 bg-white/20 rounded text-xs font-mono">N</kbd> for a new task or <kbd class="px-1.5 py-0.5 bg-white/20 rounded text-xs font-mono">/</kbd> to search</p>
     </div>
 
+    <div id="dashboardDynamic" class="space-y-6 transition-opacity duration-150">
     <!-- Statistics Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <a href="{{ url_for('dashboard', view='all', status='all') }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 hover:shadow-md transition">
@@ -231,7 +232,7 @@
                     <a href="{{ url_for('dashboard', status=status_filter, priority='low', view=view_filter, tag=tag_filter, sort=sort_by, search=search_query) }}"
                        class="px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap {% if priority_filter == 'low' %}bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-sm{% else %}text-slate-600 dark:text-slate-300{% endif %}">Low</a>
                 </div>
-                <select aria-label="Sort tasks" onchange="window.location.href=this.value"
+                <select aria-label="Sort tasks" onchange="loadDashboardAjax(this.value)"
                         class="px-3 py-2 border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 rounded-xl text-sm font-medium flex-shrink-0">
                     <option value="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort='newest', search=search_query) }}" {% if sort_by == 'newest' %}selected{% endif %}>Sort: Newest</option>
                     <option value="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag=tag_filter, sort='deadline', search=search_query) }}" {% if sort_by == 'deadline' %}selected{% endif %}>Sort: Deadline</option>
@@ -403,6 +404,7 @@
             </button>
         </div>
     {% endif %}
+    </div>
 </div>
 
 <style>

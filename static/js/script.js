@@ -640,6 +640,108 @@ function applyBulkAction(action) {
 }
 
 // ============================================
+// AJAX DASHBOARD NAVIGATION (ZERO FULL RELOAD)
+// ============================================
+
+let _dashboardAbort = null;
+let _searchDebounceTimer = null;
+
+function loadDashboardAjax(url, pushHistory = true) {
+    const region = document.getElementById('dashboardDynamic');
+    if (!region || !url) {
+        if (url) window.location.href = url;
+        return;
+    }
+
+    if (_dashboardAbort) _dashboardAbort.abort();
+    _dashboardAbort = new AbortController();
+
+    // Preserve search focus & caret position across swaps
+    const activeSearch = document.getElementById('dashboardSearch');
+    const hadSearchFocus = activeSearch && document.activeElement === activeSearch;
+    const caretPos = hadSearchFocus ? activeSearch.selectionStart : null;
+
+    region.style.opacity = '0.55';
+
+    fetch(url, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        signal: _dashboardAbort.signal
+    })
+    .then(response => {
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        return response.text();
+    })
+    .then(html => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const nextRegion = doc.getElementById('dashboardDynamic');
+        if (!nextRegion) {
+            window.location.href = url;
+            return;
+        }
+        region.innerHTML = nextRegion.innerHTML;
+        region.style.opacity = '1';
+
+        if (pushHistory && url !== window.location.href) {
+            window.history.pushState({ dashboardAjax: true }, '', url);
+        }
+
+        if (hadSearchFocus) {
+            const newSearch = document.getElementById('dashboardSearch');
+            if (newSearch) {
+                newSearch.focus();
+                if (typeof caretPos === 'number') {
+                    newSearch.setSelectionRange(caretPos, caretPos);
+                }
+            }
+        }
+    })
+    .catch(err => {
+        if (err && err.name === 'AbortError') return;
+        region.style.opacity = '1';
+        window.location.href = url;
+    });
+}
+
+// Intercept clicks on all /dashboard filter/view/tag/stat/pagination links
+document.addEventListener('click', function(e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target.closest('#dashboardDynamic a[href]');
+    if (!link) return;
+    const href = link.getAttribute('href') || '';
+    if (!href.startsWith('/dashboard')) return;
+    e.preventDefault();
+    loadDashboardAjax(href, true);
+});
+
+// Intercept search form submit inside dashboard
+document.addEventListener('submit', function(e) {
+    const form = e.target;
+    if (!form.closest('#dashboardDynamic') || !form.querySelector('#dashboardSearch')) return;
+    e.preventDefault();
+    const params = new URLSearchParams(new FormData(form));
+    loadDashboardAjax(`${form.getAttribute('action') || '/dashboard'}?${params.toString()}`, true);
+});
+
+// Debounced live search typing (zero page reload)
+document.addEventListener('input', function(e) {
+    if (e.target.id !== 'dashboardSearch') return;
+    const form = e.target.closest('form');
+    if (!form) return;
+    clearTimeout(_searchDebounceTimer);
+    _searchDebounceTimer = setTimeout(() => {
+        const params = new URLSearchParams(new FormData(form));
+        loadDashboardAjax(`${form.getAttribute('action') || '/dashboard'}?${params.toString()}`, false);
+    }, 280);
+});
+
+// Handle browser back/forward buttons seamlessly
+window.addEventListener('popstate', function() {
+    if (document.getElementById('dashboardDynamic')) {
+        loadDashboardAjax(window.location.href, false);
+    }
+});
+
+// ============================================
 // DROPDOWN MANAGEMENT
 // ============================================
 
