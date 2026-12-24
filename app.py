@@ -32,6 +32,7 @@ from flask_login import (
     logout_user,
 )
 from flask_wtf.csrf import CSRFError, CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import config
 from utils.db import PasswordResetModel, TaskModel, UserModel
@@ -47,6 +48,13 @@ MAX_TAG_LENGTH = 24
 
 # Initialize Flask app
 app = Flask(__name__)
+
+# Trust Render's reverse proxy headers (X-Forwarded-For/Proto/Host) so rate limiting
+# and external URLs use real client IP and HTTPS scheme instead of 127.0.0.1
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+
+# Asset cache-busting version (set via env on deploy or short boot timestamp)
+ASSET_VERSION = os.getenv('RENDER_GIT_COMMIT', str(int(time.time())))[:8]
 
 # Load configuration
 env = os.getenv('FLASK_ENV', 'development')
@@ -177,6 +185,14 @@ def _extract_task_payload(source):
     }, None
 
 
+def _csv_safe(value):
+    """Prevent spreadsheet formula injection in exported CSV cells."""
+    text = str(value if value is not None else '')
+    if text and text[0] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + text
+    return text
+
+
 def _send_password_reset_email(recipient_email, reset_link):
     """Send password reset email via Resend HTTPS API (preferred on Render) or SMTP fallback."""
     subject = 'Tasky - Password Reset Request'
@@ -267,9 +283,17 @@ def _get_cached_user(user_id):
 
 def _set_cached_user(user_id, user_data):
     with _user_cache_lock:
+        now = time.monotonic()
         if len(_user_cache) >= _USER_CACHE_MAX:
-            _user_cache.clear()
-        _user_cache[user_id] = (user_data, time.monotonic() + _USER_CACHE_TTL)
+            # Drop expired entries first, then oldest quarter instead of flushing all
+            expired = [k for k, v in _user_cache.items() if v[1] <= now]
+            for k in expired:
+                _user_cache.pop(k, None)
+            if len(_user_cache) >= _USER_CACHE_MAX:
+                oldest = sorted(_user_cache.items(), key=lambda item: item[1][1])
+                for k, _ in oldest[: max(1, _USER_CACHE_MAX // 4)]:
+                    _user_cache.pop(k, None)
+        _user_cache[user_id] = (user_data, now + _USER_CACHE_TTL)
 
 
 def _invalidate_cached_user(user_id):
@@ -511,12 +535,12 @@ def export_tasks_csv():
         deadline = task.get('deadline')
         created_at = task.get('created_at')
         writer.writerow([
-            task.get('title', ''),
-            task.get('description', ''),
-            task.get('priority', 'Medium'),
+            _csv_safe(task.get('title', '')),
+            _csv_safe(task.get('description', '')),
+            _csv_safe(task.get('priority', 'Medium')),
             'Completed' if task.get('completed') else 'Pending',
             deadline.strftime('%Y-%m-%d') if deadline else '',
-            ', '.join(task.get('tags') or []),
+            _csv_safe(', '.join(task.get('tags') or [])),
             created_at.strftime('%Y-%m-%d %H:%M') if created_at else '',
         ])
 
@@ -871,7 +895,14 @@ def reset_password_request():
                     expires_at
                 )
                 reset_link = url_for('reset_password_confirm', token=token, _external=True)
-                _send_password_reset_email(email, reset_link)
+                # Send email asynchronously so HTTP response never stalls on mail servers
+                def _send_reset_safe(target_email, link):
+                    try:
+                        _send_password_reset_email(target_email, link)
+                    except Exception:
+                        app.logger.exception('Async password reset email failed')
+
+                _query_pool.submit(_send_reset_safe, email, reset_link)
             except Exception:
                 app.logger.exception('Failed to process password reset request')
 
@@ -971,8 +1002,11 @@ def internal_error(error):
 # Context Processors
 @app.context_processor
 def inject_now():
-    """Inject current datetime into templates"""
-    return {'now': datetime.now(timezone.utc)}
+    """Inject current datetime and asset version into templates"""
+    return {
+        'now': datetime.now(timezone.utc),
+        'asset_version': ASSET_VERSION,
+    }
 
 
 # Register API blueprint (exempt from cookie CSRF; uses Bearer JWT)

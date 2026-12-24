@@ -16,9 +16,15 @@
     <script>
         (function() {
             try {
-                var saved = localStorage.getItem('tasky-theme');
-                if (saved === 'dark') document.documentElement.classList.add('dark');
-                else if (saved === 'light') document.documentElement.classList.remove('dark');
+                var isAuthed = {{ 'true' if current_user.is_authenticated else 'false' }};
+                if (isAuthed) {
+                    // For signed-in users, DB preference is authoritative: sync localStorage from server class
+                    localStorage.setItem('tasky-theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+                } else {
+                    var saved = localStorage.getItem('tasky-theme');
+                    if (saved === 'dark') document.documentElement.classList.add('dark');
+                    else if (saved === 'light') document.documentElement.classList.remove('dark');
+                }
             } catch (_) {}
         })();
     </script>
@@ -57,7 +63,7 @@
     </script>
     
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_version) }}">
     
     {% block extra_css %}{% endblock %}
     
@@ -292,7 +298,7 @@
     {% endif %}
     
     <!-- Custom JavaScript -->
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v=asset_version) }}"></script>
     
     {% block extra_js %}{% endblock %}
     

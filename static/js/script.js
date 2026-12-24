@@ -151,6 +151,64 @@ document.getElementById('editTaskModal')?.addEventListener('click', function(e) 
 // TASK MANAGEMENT
 // ============================================
 
+function parseJsonResponse(response) {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+        if (response.status === 429) {
+            throw new Error('Too many requests. Please slow down and try again.');
+        }
+        if (response.status === 401 || response.redirected) {
+            throw new Error('Session expired. Please log in again.');
+        }
+        throw new Error(`Request failed (${response.status}). Please refresh and try again.`);
+    }
+    return response.json();
+}
+
+function ensureEmptyStateIfNeeded() {
+    const grid = document.getElementById('tasksGrid');
+    if (!grid || grid.querySelector('[data-task-id]')) return;
+    const empty = document.createElement('div');
+    empty.id = 'emptyState';
+    empty.className = 'bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-12 text-center';
+    empty.innerHTML = `
+        <div class="w-20 h-20 bg-slate-100 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg class="w-10 h-10 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/>
+            </svg>
+        </div>
+        <h3 class="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-2">No tasks found</h3>
+        <p class="text-slate-600 dark:text-slate-400 mb-6">Try adjusting your filters or create a new task</p>
+        <button type="button" onclick="openCreateTaskModal()"
+                class="inline-flex items-center space-x-2 px-6 py-3 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 shadow-lg">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+            </svg>
+            <span>Create Task</span>
+        </button>
+    `;
+    grid.replaceWith(empty);
+}
+
+function addTagsToFilterBar(tags) {
+    if (!tags || !tags.length) return;
+    const bar = document.getElementById('tagFilterBar');
+    if (!bar) return;
+    const existing = new Set(
+        Array.from(bar.querySelectorAll('a')).map(a => a.textContent.replace(/^#/, '').trim().toLowerCase())
+    );
+    tags.forEach(tag => {
+        const lower = String(tag).trim().toLowerCase();
+        if (!lower || existing.has(lower)) return;
+        existing.add(lower);
+        const link = document.createElement('a');
+        link.href = `/dashboard?tag=${encodeURIComponent(lower)}`;
+        link.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600';
+        link.textContent = `#${lower}`;
+        bar.appendChild(link);
+    });
+}
+
 function adjustStat(id, delta) {
     const el = document.getElementById(id);
     if (!el || !delta) return;
@@ -284,7 +342,7 @@ function submitCreateTask(event) {
         },
         body: JSON.stringify(data)
     })
-    .then(response => response.json())
+    .then(parseJsonResponse)
     .then(result => {
         if (!result.success) {
             throw new Error(result.message || 'Failed to create task');
@@ -304,6 +362,7 @@ function submitCreateTask(event) {
             if (grid) {
                 grid.prepend(buildTaskCard(result.task));
             }
+            addTagsToFilterBar(result.task.tags);
             adjustStat('stat-total', 1);
             adjustStat('stat-pending', 1);
             if (isDeadlineOverdue(result.task.deadline)) adjustStat('stat-overdue', 1);
@@ -350,7 +409,7 @@ function submitEditTask(event) {
         },
         body: JSON.stringify(data)
     })
-    .then(response => response.json())
+    .then(parseJsonResponse)
     .then(result => {
         if (!result.success) {
             throw new Error(result.message || 'Failed to update task');
@@ -368,6 +427,7 @@ function submitEditTask(event) {
                     adjustStat('stat-overdue', nowOverdue ? 1 : -1);
                 }
             }
+            addTagsToFilterBar(result.task.tags);
             showToast('Task updated!', 'success');
         } else {
             window.location.reload();
@@ -394,7 +454,7 @@ function deleteTaskAjax(event, taskId) {
             'X-CSRFToken': getCsrfToken(),
         }
     })
-    .then(response => response.json())
+    .then(parseJsonResponse)
     .then(result => {
         if (!result.success) {
             throw new Error(result.message || 'Failed to delete task');
@@ -408,6 +468,7 @@ function deleteTaskAjax(event, taskId) {
             if (wasOverdue) adjustStat('stat-overdue', -1);
         }
         updateBulkSelection();
+        ensureEmptyStateIfNeeded();
         showToast('Task deleted!', 'success');
     })
     .catch(error => {
@@ -439,7 +500,7 @@ function toggleTask(taskId) {
             'X-CSRFToken': getCsrfToken(),
         }
     })
-    .then(response => response.json())
+    .then(parseJsonResponse)
     .then(data => {
         if (!data.success) {
             throw new Error(data.message || 'Failed to update task');
@@ -523,7 +584,7 @@ function applyBulkAction(action) {
         },
         body: JSON.stringify({ task_ids: taskIds, action })
     })
-    .then(response => response.json())
+    .then(parseJsonResponse)
     .then(result => {
         if (!result.success) {
             throw new Error(result.message || 'Bulk action failed');
@@ -569,6 +630,7 @@ function applyBulkAction(action) {
             }
         });
         clearBulkSelection();
+        ensureEmptyStateIfNeeded();
         showToast(result.message || 'Done!', 'success');
     })
     .catch(error => {
@@ -658,6 +720,17 @@ function showToast(message, type = 'info') {
 // ============================================
 
 document.addEventListener('DOMContentLoaded', function() {
+    // Sync localStorage when user updates theme via /profile form
+    const profileForm = document.querySelector('form[action$="/profile"]');
+    if (profileForm) {
+        profileForm.addEventListener('submit', function() {
+            const themeSelect = document.getElementById('theme');
+            if (themeSelect && (themeSelect.value === 'light' || themeSelect.value === 'dark')) {
+                try { localStorage.setItem('tasky-theme', themeSelect.value); } catch (_) {}
+            }
+        });
+    }
+
     const registerForm = document.querySelector('form[action*="register"]');
     if (registerForm) {
         registerForm.addEventListener('submit', function(e) {

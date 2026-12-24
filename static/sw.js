@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tasky-static-v1';
+const CACHE_NAME = 'tasky-static-v2';
 const STATIC_ASSETS = [
   '/static/css/style.css',
   '/static/js/script.js',

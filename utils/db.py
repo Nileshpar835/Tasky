@@ -48,6 +48,7 @@ class Database:
     _instance = None
     _client = None
     _db = None
+    _connect_lock = threading.Lock()
 
     def __new__(cls):
         """Singleton pattern to ensure single database connection"""
@@ -112,9 +113,11 @@ class Database:
             print(f"Warning: Could not create indexes: {e}")
 
     def get_db(self):
-        """Get database instance (connects lazily if needed)"""
+        """Get database instance (thread-safe double-checked lazy connect)."""
         if self._db is None:
-            self.connect()
+            with self._connect_lock:
+                if self._db is None:
+                    self.connect()
         return self._db
 
     def close(self):
@@ -278,7 +281,7 @@ class TaskModel:
                 query['completed'] = False
                 query['deadline'] = {'$lt': today_start}
             if filters.get('search'):
-                escaped_search = re.escape(str(filters['search']))
+                escaped_search = re.escape(str(filters['search'])[:100])
                 query['$or'] = [
                     {'title': {'$regex': escaped_search, '$options': 'i'}},
                     {'description': {'$regex': escaped_search, '$options': 'i'}},

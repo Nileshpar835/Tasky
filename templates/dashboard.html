@@ -250,7 +250,7 @@
         </div>
 
         {% if stats.tags %}
-        <div class="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100 dark:border-slate-700">
+        <div id="tagFilterBar" class="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100 dark:border-slate-700">
             <span class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tags:</span>
             <a href="{{ url_for('dashboard', status=status_filter, priority=priority_filter, view=view_filter, tag='', sort=sort_by, search=search_query) }}"
                class="px-2.5 py-1 rounded-full text-xs font-medium {% if not tag_filter %}bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300{% else %}bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300{% endif %}">All</a>
