@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from bson.errors import InvalidId
 from dotenv import load_dotenv
-from pymongo import MongoClient
+from pymongo import MongoClient, ReturnDocument
 from pymongo.errors import ConnectionFailure, OperationFailure
 
 # Ensure environment variables are loaded even when this module is imported standalone
@@ -46,16 +46,25 @@ class Database:
         return cls._instance
 
     def connect(self):
-        """Establish MongoDB connection"""
+        """Establish MongoDB connection with pooling tuned for Atlas."""
         try:
             mongo_uri = os.getenv('MONGO_URI', 'mongodb://localhost:27017/taskmanager')
-            self._client = MongoClient(mongo_uri, serverSelectionTimeoutMS=5000)
-
-            # Test connection
-            self._client.admin.command('ping')
+            self._client = MongoClient(
+                mongo_uri,
+                serverSelectionTimeoutMS=5000,
+                connectTimeoutMS=5000,
+                socketTimeoutMS=10000,
+                maxPoolSize=20,
+                minPoolSize=1,
+                maxIdleTimeMS=45000,
+                retryWrites=True,
+            )
 
             # Use database specified in URI, falling back to 'taskmanager'
             self._db = self._client.get_default_database(default='taskmanager')
+
+            # Verify connectivity once on initial connect
+            self._client.admin.command('ping')
 
             print("Successfully connected to MongoDB!")
             self._create_indexes()
@@ -68,20 +77,20 @@ class Database:
             raise
 
     def _create_indexes(self):
-        """Create indexes for better performance"""
+        """Create indexes covering common filter + sort queries."""
         try:
-            # Create unique index on email field
+            # Unique index on email field
             self._db.users.create_index('email', unique=True)
 
-            # Create index on user_id for tasks
-            self._db.tasks.create_index('user_id')
+            # Compound indexes for task listing, filtering, sorting, and stats
+            self._db.tasks.create_index([('user_id', 1), ('created_at', -1)])
+            self._db.tasks.create_index([('user_id', 1), ('completed', 1), ('created_at', -1)])
+            self._db.tasks.create_index([('user_id', 1), ('priority', 1), ('created_at', -1)])
 
-            # Create compound index for task queries
-            self._db.tasks.create_index([('user_id', 1), ('completed', 1)])
-
-            # Create index for password reset tokens
+            # Password reset token indexes (with TTL expiry)
             self._db.password_resets.create_index('token', unique=True)
             self._db.password_resets.create_index('expires_at', expireAfterSeconds=0)
+            self._db.password_resets.create_index([('user_id', 1), ('used', 1)])
 
             print("Database indexes created successfully!")
 
@@ -143,12 +152,12 @@ class UserModel:
         return get_db().users.find_one({'email': email.lower()})
 
     @staticmethod
-    def find_by_id(user_id):
-        """Find user by ID"""
+    def find_by_id(user_id, projection=None):
+        """Find user by ID with optional projection."""
         oid = _parse_object_id(user_id)
         if oid is None:
             return None
-        return get_db().users.find_one({'_id': oid})
+        return get_db().users.find_one({'_id': oid}, projection)
 
     @staticmethod
     def update_user(user_id, update_data):
@@ -180,8 +189,8 @@ class TaskModel:
     """Task model operations"""
 
     @staticmethod
-    def create_task(user_id, title, description, priority, deadline):
-        """Create a new task"""
+    def create_task(user_id, title, description, priority, deadline, return_doc=False):
+        """Create a new task. Set return_doc=True to avoid a follow-up find_by_id."""
         oid = _parse_object_id(user_id)
         if oid is None:
             raise ValueError('Invalid user ID')
@@ -199,6 +208,9 @@ class TaskModel:
         }
 
         result = get_db().tasks.insert_one(task_data)
+        if return_doc:
+            task_data['_id'] = result.inserted_id
+            return task_data
         return result.inserted_id
 
     @staticmethod
@@ -211,7 +223,7 @@ class TaskModel:
 
     @staticmethod
     def find_by_user(user_id, filters=None, page=1, per_page=10):
-        """Find all tasks for a user with optional filters"""
+        """Find tasks for a user with filters and pagination in a single aggregation round-trip."""
         try:
             page = max(1, int(page))
         except (TypeError, ValueError):
@@ -234,7 +246,6 @@ class TaskModel:
 
         query = {'user_id': oid}
 
-        # Apply filters
         if filters:
             if 'completed' in filters:
                 query['completed'] = filters['completed']
@@ -247,19 +258,23 @@ class TaskModel:
                     {'description': {'$regex': escaped_search, '$options': 'i'}}
                 ]
 
-        # Calculate skip value for pagination
         skip = (page - 1) * per_page
 
-        collection = get_db().tasks
-        total_count = collection.count_documents(query)
+        pipeline = [
+            {'$match': query},
+            {'$sort': {'created_at': -1}},
+            {
+                '$facet': {
+                    'tasks': [{'$skip': skip}, {'$limit': per_page}],
+                    'total_count': [{'$count': 'count'}]
+                }
+            }
+        ]
 
-        # Get tasks with pagination
-        tasks = list(
-            collection.find(query)
-            .sort('created_at', -1)
-            .skip(skip)
-            .limit(per_page)
-        )
+        result = next(get_db().tasks.aggregate(pipeline), {})
+        tasks = result.get('tasks', [])
+        count_docs = result.get('total_count', [])
+        total_count = count_docs[0]['count'] if count_docs else 0
 
         return {
             'tasks': tasks,
@@ -270,14 +285,21 @@ class TaskModel:
         }
 
     @staticmethod
-    def update_task(task_id, update_data):
-        """Update task"""
+    def update_task(task_id, update_data, return_doc=False):
+        """Update task. Set return_doc=True to return the updated document in 1 round-trip."""
         oid = _parse_object_id(task_id)
         if oid is None:
             return None
 
         payload = dict(update_data)
         payload['updated_at'] = _utc_now()
+
+        if return_doc:
+            return get_db().tasks.find_one_and_update(
+                {'_id': oid},
+                {'$set': payload},
+                return_document=ReturnDocument.AFTER
+            )
 
         return get_db().tasks.update_one(
             {'_id': oid},
@@ -294,56 +316,111 @@ class TaskModel:
         return get_db().tasks.delete_one({'_id': oid})
 
     @staticmethod
-    def toggle_complete(task_id):
-        """Toggle task completion status"""
+    def toggle_complete(task_id, current_completed=None, return_doc=False):
+        """Toggle task completion status in a single atomic update when current_completed is known."""
         oid = _parse_object_id(task_id)
         if oid is None:
             return None
 
         collection = get_db().tasks
-        task = collection.find_one({'_id': oid})
-        if task:
-            new_status = not task.get('completed', False)
+        if current_completed is not None:
+            new_status = not bool(current_completed)
+            if return_doc:
+                return collection.find_one_and_update(
+                    {'_id': oid},
+                    {'$set': {'completed': new_status, 'updated_at': _utc_now()}},
+                    return_document=ReturnDocument.AFTER
+                )
             return collection.update_one(
                 {'_id': oid},
-                {'$set': {
-                    'completed': new_status,
-                    'updated_at': _utc_now()
-                }}
+                {'$set': {'completed': new_status, 'updated_at': _utc_now()}}
             )
-        return None
+
+        # Atomic pipeline toggle (1 round-trip even without knowing current status)
+        if return_doc:
+            return collection.find_one_and_update(
+                {'_id': oid},
+                [{'$set': {
+                    'completed': {'$not': {'$ifNull': ['$completed', False]}},
+                    'updated_at': _utc_now()
+                }}],
+                return_document=ReturnDocument.AFTER
+            )
+
+        return collection.update_one(
+            {'_id': oid},
+            [{'$set': {
+                'completed': {'$not': {'$ifNull': ['$completed', False]}},
+                'updated_at': _utc_now()
+            }}]
+        )
 
     @staticmethod
     def get_statistics(user_id):
-        """Get task statistics for a user"""
+        """Get all task statistics in a SINGLE MongoDB aggregation (replaces 6 count queries)."""
+        empty_stats = {
+            'total': 0,
+            'completed': 0,
+            'pending': 0,
+            'high_priority': 0,
+            'medium_priority': 0,
+            'low_priority': 0
+        }
+
         oid = _parse_object_id(user_id)
         if oid is None:
-            return {
-                'total': 0,
-                'completed': 0,
-                'pending': 0,
-                'high_priority': 0,
-                'medium_priority': 0,
-                'low_priority': 0
+            return empty_stats
+
+        pipeline = [
+            {'$match': {'user_id': oid}},
+            {
+                '$group': {
+                    '_id': None,
+                    'total': {'$sum': 1},
+                    'completed': {'$sum': {'$cond': [{'$eq': ['$completed', True]}, 1, 0]}},
+                    'pending': {'$sum': {'$cond': [{'$eq': ['$completed', False]}, 1, 0]}},
+                    'high_priority': {
+                        '$sum': {
+                            '$cond': [
+                                {'$and': [{'$eq': ['$priority', 'High']}, {'$eq': ['$completed', False]}]},
+                                1,
+                                0
+                            ]
+                        }
+                    },
+                    'medium_priority': {
+                        '$sum': {
+                            '$cond': [
+                                {'$and': [{'$eq': ['$priority', 'Medium']}, {'$eq': ['$completed', False]}]},
+                                1,
+                                0
+                            ]
+                        }
+                    },
+                    'low_priority': {
+                        '$sum': {
+                            '$cond': [
+                                {'$and': [{'$eq': ['$priority', 'Low']}, {'$eq': ['$completed', False]}]},
+                                1,
+                                0
+                            ]
+                        }
+                    },
+                }
             }
+        ]
 
-        collection = get_db().tasks
-        total = collection.count_documents({'user_id': oid})
-        completed = collection.count_documents({'user_id': oid, 'completed': True})
-        pending = collection.count_documents({'user_id': oid, 'completed': False})
-
-        # Priority counts
-        high_priority = collection.count_documents({'user_id': oid, 'priority': 'High', 'completed': False})
-        medium_priority = collection.count_documents({'user_id': oid, 'priority': 'Medium', 'completed': False})
-        low_priority = collection.count_documents({'user_id': oid, 'priority': 'Low', 'completed': False})
+        doc = next(get_db().tasks.aggregate(pipeline), None)
+        if not doc:
+            return empty_stats
 
         return {
-            'total': total,
-            'completed': completed,
-            'pending': pending,
-            'high_priority': high_priority,
-            'medium_priority': medium_priority,
-            'low_priority': low_priority
+            'total': doc.get('total', 0),
+            'completed': doc.get('completed', 0),
+            'pending': doc.get('pending', 0),
+            'high_priority': doc.get('high_priority', 0),
+            'medium_priority': doc.get('medium_priority', 0),
+            'low_priority': doc.get('low_priority', 0),
         }
 
 

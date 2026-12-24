@@ -95,7 +95,7 @@ def token_required(f):
                 current_app.config['JWT_SECRET_KEY'],
                 algorithms=['HS256']
             )
-            current_user = UserModel.find_by_id(data.get('user_id'))
+            current_user = UserModel.find_by_id(data.get('user_id'), projection={'password': 0})
 
             if not current_user:
                 return jsonify({'message': 'User not found'}), 401
@@ -316,14 +316,14 @@ def api_create_task(current_user):
         return jsonify({'message': deadline_error}), 400
 
     try:
-        task_id = TaskModel.create_task(
+        task = TaskModel.create_task(
             current_user['_id'],
             title,
             description,
             priority,
-            deadline
+            deadline,
+            return_doc=True
         )
-        task = TaskModel.find_by_id(task_id)
 
         return jsonify({
             'message': 'Task created successfully',
@@ -387,8 +387,7 @@ def api_update_task(current_user, task_id):
         return jsonify({'message': 'No valid fields to update'}), 400
 
     try:
-        TaskModel.update_task(task_id, update_data)
-        updated_task = TaskModel.find_by_id(task_id)
+        updated_task = TaskModel.update_task(task_id, update_data, return_doc=True)
 
         return jsonify({
             'message': 'Task updated successfully',
@@ -437,8 +436,11 @@ def api_toggle_task(current_user, task_id):
         return jsonify({'message': 'Unauthorized'}), 403
 
     try:
-        TaskModel.toggle_complete(task_id)
-        updated_task = TaskModel.find_by_id(task_id)
+        updated_task = TaskModel.toggle_complete(
+            task_id,
+            current_completed=task.get('completed', False),
+            return_doc=True
+        )
 
         return jsonify({
             'message': 'Task status toggled successfully',

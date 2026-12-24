@@ -109,6 +109,7 @@ function submitCreateTask(event) {
 
     const form = document.getElementById('createTaskForm');
     if (!form) return;
+    const submitBtn = event.currentTarget || form.querySelector('button[type="submit"]');
     const formData = new FormData(form);
     const data = {
         title: formData.get('title'),
@@ -122,6 +123,8 @@ function submitCreateTask(event) {
         return;
     }
 
+    if (submitBtn) submitBtn.disabled = true;
+
     fetch('/task/create', {
         method: 'POST',
         headers: {
@@ -133,9 +136,8 @@ function submitCreateTask(event) {
     .then(response => response.json())
     .then(result => {
         if (result.success) {
-            showToast('Task created successfully!', 'success');
             closeCreateTaskModal();
-            setTimeout(() => window.location.reload(), 800);
+            window.location.reload();
         } else {
             throw new Error(result.message || 'Failed to create task');
         }
@@ -143,6 +145,7 @@ function submitCreateTask(event) {
     .catch(error => {
         console.error('Error:', error);
         showToast(error.message || 'Failed to create task', 'error');
+        if (submitBtn) submitBtn.disabled = false;
     });
 }
 
@@ -151,6 +154,7 @@ function submitEditTask(event) {
 
     const form = document.getElementById('editTaskForm');
     if (!form) return;
+    const submitBtn = event.currentTarget || form.querySelector('button[type="submit"]');
     const formData = new FormData(form);
     const taskId = formData.get('task_id');
     const data = {
@@ -165,6 +169,8 @@ function submitEditTask(event) {
         return;
     }
 
+    if (submitBtn) submitBtn.disabled = true;
+
     fetch(`/task/edit/${encodeURIComponent(taskId)}`, {
         method: 'POST',
         headers: {
@@ -176,9 +182,8 @@ function submitEditTask(event) {
     .then(response => response.json())
     .then(result => {
         if (result.success) {
-            showToast('Task updated successfully!', 'success');
             closeEditTaskModal();
-            setTimeout(() => window.location.reload(), 800);
+            window.location.reload();
         } else {
             throw new Error(result.message || 'Failed to update task');
         }
@@ -186,6 +191,7 @@ function submitEditTask(event) {
     .catch(error => {
         console.error('Error:', error);
         showToast(error.message || 'Failed to update task', 'error');
+        if (submitBtn) submitBtn.disabled = false;
     });
 }
 
@@ -210,8 +216,7 @@ function toggleTask(taskId) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            showToast(data.completed ? 'Task completed!' : 'Task marked as incomplete', 'success');
-            setTimeout(() => window.location.reload(), 800);
+            window.location.reload();
         } else {
             throw new Error(data.message || 'Failed to update task');
         }

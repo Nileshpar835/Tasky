@@ -2,6 +2,7 @@
 Flask Task Manager Application
 A production-ready task management web application with authentication
 """
+import logging
 import os
 import secrets
 import smtplib
@@ -38,7 +39,16 @@ app = Flask(__name__)
 env = os.getenv('FLASK_ENV', 'development')
 config_cls = config.get(env, config['default'])
 app.config.from_object(config_cls)
+app.config.setdefault('SEND_FILE_MAX_AGE_DEFAULT', 86400)  # Cache static assets for 24h
 config_cls.init_app(app)
+
+# Configure logging so warnings and errors show cleanly in Render logs
+if not app.logger.handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s %(levelname)s %(name)s: %(message)s'
+    )
+app.logger.setLevel(logging.INFO)
 
 # Initialize extensions
 bcrypt = Bcrypt(app)
@@ -164,18 +174,32 @@ class User(UserMixin):
         self.id = str(user_data['_id'])
         self.name = user_data['name']
         self.email = user_data['email']
-        self.preferences = user_data.get('preferences', {'theme': 'light', 'notifications': True})
+        prefs = user_data.get('preferences') or {}
+        self.preferences = {
+            'theme': prefs.get('theme', 'light'),
+            'notifications': prefs.get('notifications', True),
+        }
         self.bio = user_data.get('bio', '')
         self.profile_picture = user_data.get('profile_picture')
+        self.created_at = user_data.get('created_at')
 
 
 @login_manager.user_loader
 def load_user(user_id):
-    """Load user by ID"""
-    user_data = UserModel.find_by_id(user_id)
+    """Load user by ID without fetching the password hash."""
+    user_data = UserModel.find_by_id(user_id, projection={'password': 0})
     if user_data:
         return User(user_data)
     return None
+
+
+@app.after_request
+def add_security_headers(response):
+    """Attach lightweight security headers to every response."""
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    return response
 
 
 # ==================== Routes ====================
@@ -473,8 +497,11 @@ def toggle_task(task_id):
         return jsonify({'success': False, 'message': 'Unauthorized'}), 403
 
     try:
-        TaskModel.toggle_complete(task_id)
-        updated_task = TaskModel.find_by_id(task_id)
+        updated_task = TaskModel.toggle_complete(
+            task_id,
+            current_completed=task.get('completed', False),
+            return_doc=True
+        )
 
         return jsonify({
             'success': True,
@@ -490,18 +517,15 @@ def toggle_task(task_id):
 @app.route('/profile', methods=['GET', 'POST'])
 @login_required
 def profile():
-    """User profile page"""
-    user_data = UserModel.find_by_id(current_user.id)
-    if not user_data:
-        logout_user()
-        flash('Your account could not be found. Please log in again.', 'danger')
-        return redirect(url_for('login'))
-
-    # Ensure user has all required fields with defaults
-    user_data.setdefault('bio', '')
-    prefs = user_data.setdefault('preferences', {'theme': 'light', 'notifications': True})
-    prefs.setdefault('theme', 'light')
-    prefs.setdefault('notifications', True)
+    """User profile page (reuses current_user loaded by Flask-Login to avoid duplicate DB hit)"""
+    user_data = {
+        '_id': current_user.id,
+        'name': current_user.name,
+        'email': current_user.email,
+        'bio': current_user.bio,
+        'created_at': current_user.created_at,
+        'preferences': dict(current_user.preferences),
+    }
 
     if request.method == 'POST':
         name = request.form.get('name', '').strip()
